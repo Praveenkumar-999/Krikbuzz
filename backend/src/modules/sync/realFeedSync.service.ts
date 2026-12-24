@@ -685,11 +685,22 @@ export async function runExternalSyncOnce(): Promise<SyncStatusSnapshot> {
     return syncState;
   }
 
+  let primaryWarning: string | null = null;
   try {
     let result: { ids: string[]; pubDate: string | null };
     if (env.cricbuzzRapidApiKey) {
-      syncState.activeProvider = 'cricbuzz_rapidapi';
-      result = await syncFromCricbuzzRapidApi();
+      try {
+        syncState.activeProvider = 'cricbuzz_rapidapi';
+        result = await syncFromCricbuzzRapidApi();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        primaryWarning = `Cricbuzz RapidAPI (${env.cricbuzzRapidApiHost}): ${msg}`;
+        logger.warn('Cricbuzz RapidAPI sync failed, falling back to public RSS', { error: primaryWarning });
+        syncState.activeProvider = env.cricketDataApiKey ? 'cricketdata' : 'public_rss';
+        result = env.cricketDataApiKey
+          ? await syncFromCricketDataApi()
+          : await syncFromPublicRss();
+      }
     } else if (env.cricketDataApiKey) {
       syncState.activeProvider = 'cricketdata';
       result = await syncFromCricketDataApi();
@@ -699,8 +710,8 @@ export async function runExternalSyncOnce(): Promise<SyncStatusSnapshot> {
     }
 
     syncState.lastSyncAt = new Date().toISOString();
-    syncState.lastSyncStatus = 'ok';
-    syncState.lastError = null;
+    syncState.lastSyncStatus = primaryWarning ? 'error' : 'ok';
+    syncState.lastError = primaryWarning;
     syncState.syncedLiveCount = result.ids.length;
     syncState.syncedMatchIds = result.ids;
     syncState.feedPubDate = result.pubDate;
@@ -714,10 +725,10 @@ export async function runExternalSyncOnce(): Promise<SyncStatusSnapshot> {
     const msg = err instanceof Error ? err.message : String(err);
     syncState.lastSyncAt = new Date().toISOString();
     syncState.lastSyncStatus = 'error';
-    syncState.lastError = msg;
+    syncState.lastError = primaryWarning ? `${primaryWarning}; fallback failed: ${msg}` : msg;
     logger.warn('External cricket feed sync error', {
       provider: syncState.activeProvider,
-      error: msg,
+      error: syncState.lastError,
     });
   }
 
