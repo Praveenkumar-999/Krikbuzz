@@ -105,7 +105,14 @@ export async function getMatchCentre(matchId: string) {
       balls.filter((b) => b.innings === inn.inningsNumber),
       inn.inningsNumber,
       inn.battingTeam,
-      inn.bowlingTeam
+      inn.bowlingTeam,
+      {
+        runs: inn.runs,
+        wickets: inn.wickets,
+        legalBalls: inn.legalBalls,
+        fours: inn.fours,
+        sixes: inn.sixes,
+      }
     )
   );
 

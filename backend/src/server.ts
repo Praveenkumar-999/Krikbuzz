@@ -6,6 +6,7 @@ import { seedDatabase } from './database/seed.js';
 import { closePubSub, initPubSub } from './services/pubsub.js';
 import { wsHub } from './websocket/wsHub.js';
 import { startSimulatorLoop, stopSimulatorLoop } from './modules/simulator/ballSimulator.js';
+import { startExternalSyncLoop, stopExternalSyncLoop } from './modules/sync/realFeedSync.service.js';
 import { createApp } from './app.js';
 
 async function bootstrap() {
@@ -28,6 +29,7 @@ async function bootstrap() {
   });
 
   startSimulatorLoop();
+  startExternalSyncLoop();
 
   let shuttingDown = false;
   const shutdown = async (signal: string) => {
@@ -35,6 +37,7 @@ async function bootstrap() {
     shuttingDown = true;
     logger.info('Graceful shutdown initiated', { signal });
     stopSimulatorLoop();
+    stopExternalSyncLoop();
     await wsHub.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await closePubSub();

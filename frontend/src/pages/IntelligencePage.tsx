@@ -9,17 +9,24 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { MatchCentrePayload } from '@/types/cricket';
+import type { MatchCentrePayload, MatchListItem } from '@/types/cricket';
 
 export function IntelligencePage() {
   const { silentMode } = useApp();
   const [selectedMatchId, setSelectedMatchId] = useState('demo');
+
+  const { data: matchesData } = useQuery({
+    queryKey: ['matches'],
+    queryFn: () => apiRequest<{ matches: MatchListItem[] }>('/api/matches'),
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ['match-centre', selectedMatchId],
     queryFn: () => apiRequest<MatchCentrePayload>(`/api/matches/${selectedMatchId}`),
     refetchInterval: silentMode ? 15000 : 5000,
   });
+
+  const selectableMatches = (matchesData?.matches ?? []).filter((m) => m.status !== 'UPCOMING');
 
   const shareSummary = () => {
     if (!data?.capsule) return;
@@ -63,8 +70,15 @@ export function IntelligencePage() {
             onChange={(e) => setSelectedMatchId(e.target.value)}
             className="h-10 rounded-full border border-white/15 bg-[#151F29] px-4 text-sm text-[#F5F7FA]"
           >
-            <option value="demo">India vs Sri Lanka (LIVE)</option>
-            <option value="mi-csk-clasico">Mumbai vs Chennai (Completed)</option>
+            {selectableMatches.length === 0 ? (
+              <option value="demo">India vs Sri Lanka (LIVE)</option>
+            ) : (
+              selectableMatches.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.title} ({m.status})
+                </option>
+              ))
+            )}
           </select>
           <Button variant="secondary" size="sm" onClick={shareSummary}>
             <Copy className="h-3.5 w-3.5" /> Share Insight Card

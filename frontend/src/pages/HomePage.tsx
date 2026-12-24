@@ -134,6 +134,17 @@ export function HomePage() {
   });
   const standings = standingsData?.standings ?? [];
 
+  const { data: syncStatus } = useQuery({
+    queryKey: ['sync-status'],
+    queryFn: () =>
+      apiRequest<{
+        activeProvider: string;
+        lastSyncStatus: string;
+        syncedLiveCount: number;
+      }>('/api/sync/status'),
+    refetchInterval: 20000,
+  });
+
   const orbitMatches = liveMatches.slice(0, 3);
 
   return (
@@ -156,6 +167,11 @@ export function HomePage() {
                   <Radio className="h-3 w-3 animate-pulse" />
                   {liveMatches.length} LIVE MATCHES STREAMING
                 </span>
+                {syncStatus && syncStatus.syncedLiveCount > 0 && (
+                  <Badge variant="verified">
+                    EXTERNAL SYNC ({syncStatus.activeProvider.replace('_', ' ').toUpperCase()})
+                  </Badge>
+                )}
                 <Badge variant="secondary">Every Ball. Every Insight. Every Fan.</Badge>
               </div>
 
@@ -396,9 +412,14 @@ export function HomePage() {
                           <Link key={m.id} to={`/match/${m.id}`} className={m.id === 'demo' ? 'sm:col-span-2 block' : 'block'}>
                             <TiltGlassCard className="p-6 text-center">
                               <div className="flex items-center justify-between gap-2 mb-3">
-                                <span className="rounded-full bg-[#e5182f] px-3 py-0.5 text-[11px] font-bold uppercase text-white">
-                                  {m.status}
-                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="rounded-full bg-[#e5182f] px-3 py-0.5 text-[11px] font-bold uppercase text-white">
+                                    {m.status}
+                                  </span>
+                                  <span className="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#B8F55B]">
+                                    {m.id === 'demo' ? 'DEMO 3s SIM' : 'LIVE SYNC'}
+                                  </span>
+                                </div>
                                 <span className="font-mono text-xs text-[#7de2ff]">{m.series}</span>
                                 <span className="font-mono text-xs text-[#94A3B8]">#{m.lastSeq}</span>
                               </div>
@@ -424,7 +445,11 @@ export function HomePage() {
                                 )}
                               </div>
                               <p className="font-mono text-xs text-[#F5F7FA]/85">
-                                {inn ? `${inn.overs} overs • CRR ${inn.runRate}` : m.venue}
+                                {inn
+                                  ? inn.overs !== '0.0'
+                                    ? `${inn.overs} overs • CRR ${inn.runRate}`
+                                    : `${m.venue} • External Live Score`
+                                  : m.venue}
                               </p>
                               {m.id === 'demo' && demoRecent.length > 0 && (
                                 <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -475,7 +500,11 @@ export function HomePage() {
                                 {inn ? `${inn.runs}/${inn.wickets}` : '0/0'}
                               </div>
                               <p className="font-mono text-xs text-[#94A3B8]">
-                                {inn ? `${inn.overs} ov • CRR ${inn.runRate}` : m.venue}
+                                {inn
+                                  ? inn.overs !== '0.0'
+                                    ? `${inn.overs} ov • CRR ${inn.runRate}`
+                                    : `${m.venue} • External Live Score`
+                                  : m.venue}
                               </p>
                             </TiltGlassCard>
                           </Link>

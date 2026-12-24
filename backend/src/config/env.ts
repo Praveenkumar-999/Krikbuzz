@@ -37,4 +37,9 @@ export const env = {
   groqModel: process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile',
   openrouterApiKey: process.env.OPENROUTER_API_KEY ?? '',
   openrouterModel: process.env.OPENROUTER_MODEL ?? 'google/gemini-2.0-flash-001',
+  liveFeedSyncEnabled: (process.env.LIVE_FEED_SYNC_ENABLED ?? 'true') !== 'false',
+  liveFeedSyncIntervalMs: Number(process.env.LIVE_FEED_SYNC_INTERVAL_MS ?? 60000),
+  cricbuzzRapidApiKey: process.env.CRICBUZZ_RAPIDAPI_KEY ?? '',
+  cricbuzzRapidApiHost: process.env.CRICBUZZ_RAPIDAPI_HOST ?? 'cricbuzz-cricket.p.rapidapi.com',
+  cricketDataApiKey: process.env.CRICKETDATA_API_KEY ?? '',
 };

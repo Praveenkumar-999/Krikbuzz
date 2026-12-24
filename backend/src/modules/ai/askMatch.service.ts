@@ -141,7 +141,23 @@ export async function askMatchQuestion(matchId: string, question: string): Promi
     orderBy: { seq: 'asc' },
   });
 
-  if (balls.length === 0 || inningsRows.length === 0) {
+  const scorecards = inningsRows.map((inn) =>
+    computeInningsScorecard(
+      balls.filter((b) => b.innings === inn.inningsNumber),
+      inn.inningsNumber,
+      inn.battingTeam,
+      inn.bowlingTeam,
+      {
+        runs: inn.runs,
+        wickets: inn.wickets,
+        legalBalls: inn.legalBalls,
+        fours: inn.fours,
+        sixes: inn.sixes,
+      }
+    )
+  );
+
+  if (inningsRows.length === 0 || (balls.length === 0 && scorecards.every((c) => c.runs === 0 && c.wickets === 0))) {
     return {
       answer: REFUSAL_MESSAGE,
       toolUsed: 'unanswerable',
@@ -150,15 +166,6 @@ export async function askMatchQuestion(matchId: string, question: string): Promi
       provider: 'db_grounded',
     };
   }
-
-  const scorecards = inningsRows.map((inn) =>
-    computeInningsScorecard(
-      balls.filter((b) => b.innings === inn.inningsNumber),
-      inn.inningsNumber,
-      inn.battingTeam,
-      inn.bowlingTeam
-    )
-  );
 
   const activeCard = scorecards[scorecards.length - 1];
   const allBatters = scorecards.flatMap((c) => c.batters);

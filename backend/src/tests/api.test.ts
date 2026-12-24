@@ -238,4 +238,21 @@ describe('KRIKBUZZ LIVE — API Contract, Auth, Simulator, Predictions, Chat & A
       expect(unknown.body.answer).toBe(REFUSAL_MESSAGE);
     });
   });
+
+  describe('Real External Feed Sync Endpoints & RBAC', () => {
+    it('exposes /api/sync/status and restricts POST /api/sync/trigger to ADMIN', async () => {
+      const st = await request(app).get('/api/sync/status');
+      expect(st.status).toBe(200);
+      expect(st.body).toHaveProperty('activeProvider');
+      expect(st.body).toHaveProperty('configuredKeys');
+
+      const unauth = await request(app).post('/api/sync/trigger');
+      expect(unauth.status).toBe(401);
+
+      const fanDenied = await request(app)
+        .post('/api/sync/trigger')
+        .set('Authorization', `Bearer ${fanToken}`);
+      expect(fanDenied.status).toBe(403);
+    });
+  });
 });

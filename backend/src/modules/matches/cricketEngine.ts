@@ -110,7 +110,14 @@ export function computeInningsScorecard(
   balls: Ball[],
   inningsNumber: number,
   battingTeam: string,
-  bowlingTeam: string
+  bowlingTeam: string,
+  inningsFallback?: {
+    runs: number;
+    wickets: number;
+    legalBalls: number;
+    fours?: number;
+    sixes?: number;
+  }
 ): InningsScorecard {
   const sorted = [...balls].sort((a, b) => a.seq - b.seq);
 
@@ -297,17 +304,23 @@ export function computeInningsScorecard(
       totalBowlDeliveries > 0 ? Number(((bowl.dotBalls / totalBowlDeliveries) * 100).toFixed(1)) : 0;
   }
 
-  const overs = formatOvers(legalBalls);
-  const oversFloat = oversToFloat(legalBalls);
-  const runRate = legalBalls > 0 ? Number(((totalRuns / legalBalls) * 6).toFixed(2)) : 0;
+  const resolvedRuns = sorted.length === 0 && inningsFallback ? inningsFallback.runs : totalRuns;
+  const resolvedWickets = sorted.length === 0 && inningsFallback ? inningsFallback.wickets : wickets;
+  const resolvedLegalBalls = sorted.length === 0 && inningsFallback ? inningsFallback.legalBalls : legalBalls;
+  const resolvedFours = sorted.length === 0 && inningsFallback?.fours !== undefined ? inningsFallback.fours : fours;
+  const resolvedSixes = sorted.length === 0 && inningsFallback?.sixes !== undefined ? inningsFallback.sixes : sixes;
+
+  const overs = formatOvers(resolvedLegalBalls);
+  const oversFloat = oversToFloat(resolvedLegalBalls);
+  const runRate = resolvedLegalBalls > 0 ? Number(((resolvedRuns / resolvedLegalBalls) * 6).toFixed(2)) : 0;
 
   return {
     inningsNumber,
     battingTeam,
     bowlingTeam,
-    runs: totalRuns,
-    wickets,
-    legalBalls,
+    runs: resolvedRuns,
+    wickets: resolvedWickets,
+    legalBalls: resolvedLegalBalls,
     overs,
     oversFloat,
     runRate,
@@ -318,9 +331,9 @@ export function computeInningsScorecard(
       byes,
       legByes,
     },
-    fours,
-    sixes,
-    boundaryRuns: fours * 4 + sixes * 6,
+    fours: resolvedFours,
+    sixes: resolvedSixes,
+    boundaryRuns: resolvedFours * 4 + resolvedSixes * 6,
     batters: Array.from(batterMap.values()),
     bowlers: Array.from(bowlerMap.values()),
     overSummaries: Array.from(overMap.values()).sort((a, b) => a.over - b.over),

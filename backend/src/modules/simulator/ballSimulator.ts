@@ -540,28 +540,20 @@ export async function generateNextBall(
 }
 
 let simulatorTimer: NodeJS.Timeout | null = null;
-let simulatorTickCount = 0;
 
 export function startSimulatorLoop(): void {
   if (!env.simulatorEnabled || simulatorTimer) return;
   const intervalMs = Math.max(1000, env.simulatorIntervalMs);
   simulatorTimer = setInterval(() => {
-    simulatorTickCount += 1;
     generateNextBall('demo').catch((err) => {
       logger.error('Simulator tick failed', {
         matchId: 'demo',
         error: err instanceof Error ? err.message : String(err),
       });
     });
-
-    if (simulatorTickCount % 2 === 0) {
-      for (const extraId of ['live-rcb-mi', 'live-aus-eng', 'live-csk-kkr', 'live-dom-mum-kar']) {
-        generateNextBall(extraId).catch(() => {});
-      }
-    }
   }, intervalMs);
-  logger.info('Live ball simulator started', {
-    matches: ['demo', 'live-rcb-mi', 'live-aus-eng', 'live-csk-kkr', 'live-dom-mum-kar'],
+  logger.info('Live ball simulator started for demo match', {
+    matches: ['demo'],
     intervalMs,
   });
 }

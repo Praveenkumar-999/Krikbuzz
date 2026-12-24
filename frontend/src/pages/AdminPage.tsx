@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Activity, Cpu, Pause, Play, ShieldAlert, StepForward, Users, Zap } from 'lucide-react';
+import { Activity, Cpu, Pause, Play, RefreshCw, ShieldAlert, StepForward, Users, Zap } from 'lucide-react';
 import { apiRequest } from '@/services/api';
 import { useApp } from '@/contexts/AppContext';
 import { Badge } from '@/components/ui/badge';
@@ -54,6 +54,34 @@ export function AdminPage() {
     refetchInterval: 4000,
   });
 
+  const { data: syncStatus } = useQuery({
+    queryKey: ['sync-status'],
+    enabled: isAdmin,
+    queryFn: () =>
+      apiRequest<{
+        enabled: boolean;
+        activeProvider: string;
+        configuredKeys: { cricbuzzRapidApi: boolean; cricketData: boolean; publicRssFallback: boolean };
+        lastSyncAt: string | null;
+        lastSyncStatus: string;
+        lastError: string | null;
+        syncedLiveCount: number;
+        syncedMatchIds: string[];
+      }>('/api/sync/status'),
+    refetchInterval: 10000,
+  });
+
+  const triggerExternalSync = async () => {
+    try {
+      await apiRequest('/api/sync/trigger', { method: 'POST' });
+      toast.success('Synced external live cricket feed!');
+      await queryClient.invalidateQueries({ queryKey: ['sync-status'] });
+      await queryClient.invalidateQueries({ queryKey: ['matches'] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'External feed sync failed');
+    }
+  };
+
   const runSimAction = async (action: 'step' | 'pause' | 'resume' | 'burst', count = 1) => {
     try {
       await apiRequest('/api/matches/demo/simulate', {
@@ -100,6 +128,9 @@ export function AdminPage() {
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" asChild>
             <a href="/evaluation">Evaluation Checklist</a>
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => void triggerExternalSync()}>
+            <RefreshCw className="h-3.5 w-3.5 text-[#7de2ff]" /> Sync Real Cricket Feed
           </Button>
           <Button size="sm" onClick={() => void runSimAction('step')}>
             <StepForward className="h-3.5 w-3.5" /> Generate 1 Ball
@@ -220,6 +251,43 @@ export function AdminPage() {
               </CardContent>
             </Card>
           </div>
+
+          {syncStatus && (
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="flex items-center gap-2">
+                    <RefreshCw className="h-4 w-4 text-[#7de2ff]" /> External Live Cricket Sync (Cricbuzz API / Public RSS)
+                  </CardTitle>
+                  <Badge variant={syncStatus.lastSyncStatus === 'ok' ? 'verified' : 'amber'}>
+                    Provider: {syncStatus.activeProvider.toUpperCase()}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="grid gap-3 text-xs sm:grid-cols-4">
+                <div className="rounded-xl bg-[#090D12] p-3">
+                  <div className="text-[#94A3B8]">Live Matches Synced</div>
+                  <div className="mt-1 font-mono text-2xl font-bold text-[#B8F55B]">{syncStatus.syncedLiveCount}</div>
+                </div>
+                <div className="rounded-xl bg-[#090D12] p-3">
+                  <div className="text-[#94A3B8]">Last Sync Status</div>
+                  <div className="mt-1 font-mono text-sm font-bold text-white uppercase">{syncStatus.lastSyncStatus}</div>
+                </div>
+                <div className="rounded-xl bg-[#090D12] p-3">
+                  <div className="text-[#94A3B8]">Cricbuzz RapidAPI Key</div>
+                  <div className="mt-1 font-mono text-sm font-bold text-[#FFB547]">
+                    {syncStatus.configuredKeys.cricbuzzRapidApi ? 'CONFIGURED' : 'NOT SET (Using RSS)'}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[#090D12] p-3">
+                  <div className="text-[#94A3B8]">Last Sync Time</div>
+                  <div className="mt-1 font-mono text-[11px] text-[#7de2ff]">
+                    {syncStatus.lastSyncAt ? new Date(syncStatus.lastSyncAt).toLocaleTimeString() : 'Not yet synced'}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
     </div>

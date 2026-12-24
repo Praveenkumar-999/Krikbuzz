@@ -14,11 +14,16 @@ import {
   StarDuoSpotlight,
   WagonWheel3D,
 } from '@/components/Analytics3DCharts';
-import type { MatchCentrePayload } from '@/types/cricket';
+import type { MatchCentrePayload, MatchListItem } from '@/types/cricket';
 
 export function AnalyticsPage() {
   const { silentMode, openPlayerBio } = useApp();
   const [matchId, setMatchId] = useState('demo');
+
+  const { data: matchesData } = useQuery({
+    queryKey: ['matches'],
+    queryFn: () => apiRequest<{ matches: MatchListItem[] }>('/api/matches'),
+  });
 
   const { data } = useQuery({
     queryKey: ['match-centre', matchId],
@@ -26,6 +31,7 @@ export function AnalyticsPage() {
     refetchInterval: silentMode ? 15000 : 6000,
   });
 
+  const selectableMatches = (matchesData?.matches ?? []).filter((m) => m.status !== 'UPCOMING');
   const activeCard = data?.scorecards?.[data.scorecards.length - 1];
   const batters = activeCard?.batters ?? [];
   const bowlers = activeCard?.bowlers ?? [];
@@ -50,10 +56,15 @@ export function AnalyticsPage() {
           onChange={(e) => setMatchId(e.target.value)}
           className="h-10 rounded-full border border-white/15 bg-[#151F29] px-4 text-sm text-[#F5F7FA]"
         >
-          <option value="demo">India vs Sri Lanka (LIVE)</option>
-          <option value="live-rcb-mi">Bengaluru Royals vs Mumbai Strikers (LIVE)</option>
-          <option value="live-aus-eng">Australia vs England (LIVE)</option>
-          <option value="mi-csk-clasico">Mumbai vs Chennai (Completed)</option>
+          {selectableMatches.length === 0 ? (
+            <option value="demo">India vs Sri Lanka (LIVE)</option>
+          ) : (
+            selectableMatches.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.title} ({m.status})
+              </option>
+            ))
+          )}
         </select>
       </div>
 
