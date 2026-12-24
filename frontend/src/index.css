@@ -1,0 +1,325 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 213 33% 5%;
+    --foreground: 216 33% 97%;
+    --card: 210 32% 12%;
+    --card-foreground: 216 33% 97%;
+    --popover: 213 32% 10%;
+    --popover-foreground: 216 33% 97%;
+    --primary: 84 89% 66%;
+    --primary-foreground: 213 33% 5%;
+    --secondary: 213 32% 10%;
+    --secondary-foreground: 216 33% 97%;
+    --muted: 212 24% 16%;
+    --muted-foreground: 215 20% 65%;
+    --accent: 36 100% 64%;
+    --accent-foreground: 213 33% 5%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 216 33% 97%;
+    --border: 214 23% 19%;
+    --input: 214 23% 19%;
+    --ring: 84 89% 66%;
+    --radius: 1rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #030819;
+    color: #f5f7fa;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-display {
+  font-family: 'Space Grotesk', 'Inter', sans-serif;
+}
+
+.font-score {
+  font-family: 'Barlow Condensed', 'Space Grotesk', sans-serif;
+  letter-spacing: -0.02em;
+}
+
+/* Dynamic Effect Color Palettes */
+[data-fx='cyber-stadium'] {
+  --fx-primary: #00e5ff;
+  --fx-secondary: #7c5cff;
+  --fx-tertiary: #ff3d9a;
+  --fx-accent: #b8f55b;
+  --fx-glow: rgba(124, 92, 255, 0.35);
+  --fx-bg-radial: radial-gradient(ellipse at 50% 115%, rgba(0, 229, 255, 0.25) 0%, rgba(124, 92, 255, 0.25) 30%, rgba(7, 23, 58, 0.78) 65%, #030819 100%);
+}
+[data-fx='aurora-emerald'] {
+  --fx-primary: #b8f55b;
+  --fx-secondary: #10b981;
+  --fx-tertiary: #38bdf8;
+  --fx-accent: #ffb547;
+  --fx-glow: rgba(184, 245, 91, 0.32);
+  --fx-bg-radial: radial-gradient(ellipse at 50% 115%, rgba(31, 174, 92, 0.34) 0%, rgba(11, 74, 58, 0.35) 30%, rgba(7, 23, 58, 0.76) 65%, #030819 100%);
+}
+[data-fx='crimson-fire'] {
+  --fx-primary: #ff4d5e;
+  --fx-secondary: #ffb547;
+  --fx-tertiary: #ff3d9a;
+  --fx-accent: #ffe27a;
+  --fx-glow: rgba(255, 77, 94, 0.34);
+  --fx-bg-radial: radial-gradient(ellipse at 50% 115%, rgba(255, 77, 94, 0.28) 0%, rgba(122, 18, 48, 0.34) 30%, rgba(22, 8, 32, 0.82) 65%, #09030e 100%);
+}
+[data-fx='solar-gold'] {
+  --fx-primary: #ffb547;
+  --fx-secondary: #38bdf8;
+  --fx-tertiary: #b8f55b;
+  --fx-accent: #facc15;
+  --fx-glow: rgba(255, 181, 71, 0.34);
+  --fx-bg-radial: radial-gradient(ellipse at 50% 115%, rgba(255, 181, 71, 0.26) 0%, rgba(30, 58, 138, 0.34) 30%, rgba(8, 17, 46, 0.8) 65%, #040817 100%);
+}
+
+/* Stadium radial glow + sweeping floodlights + rising sparks */
+.stadium-backdrop {
+  background: var(--fx-bg-radial, radial-gradient(ellipse at 50% 115%, rgba(31, 174, 92, 0.22) 0%, rgba(11, 74, 58, 0.28) 28%, rgba(7, 23, 58, 0.72) 65%, #030819 100%));
+  transition: background 0.6s ease;
+}
+
+.stadium-beam {
+  position: absolute;
+  top: -18%;
+  width: 28vw;
+  height: 120%;
+  background: linear-gradient(rgba(207, 230, 255, 0.22), transparent 72%);
+  clip-path: polygon(45% 0, 55% 0, 100% 100%, 0 100%);
+  transform-origin: top center;
+  animation: beam-sweep 7s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.stadium-beam-left { left: 0; }
+.stadium-beam-right { right: 0; animation-delay: -7s; }
+
+.stadium-spark {
+  position: absolute;
+  bottom: -10px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ffe58a;
+  box-shadow: 0 0 12px #ffd23f;
+  animation: spark-rise 14s linear infinite;
+  pointer-events: none;
+}
+
+/* 3D Mouse Tilt Glass Card */
+.tilt-glass {
+  position: relative;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.065);
+  border: 1px solid color-mix(in srgb, var(--fx-primary, #7de2ff) 55%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.45), 0 0 36px var(--fx-glow, rgba(124, 92, 255, 0.22)), inset 0 1px rgba(255, 255, 255, 0.3);
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transform-style: preserve-3d;
+  transition: transform 0.16s ease-out, box-shadow 0.25s ease, border-color 0.3s ease;
+}
+.tilt-glass:hover {
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6), 0 0 58px var(--fx-glow, rgba(184, 245, 91, 0.28)), inset 0 1px rgba(255, 255, 255, 0.48);
+}
+.tilt-glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--mx, 50%) var(--my, 0%),
+    color-mix(in srgb, var(--fx-primary, #7de2ff) 32%, transparent),
+    color-mix(in srgb, var(--fx-tertiary, #ff3d9a) 16%, transparent) 34%,
+    transparent 64%
+  );
+}
+
+.pop-z-45 {
+  transform: translateZ(45px);
+}
+.pop-z-50 {
+  transform: translateZ(50px);
+}
+
+/* 3D Spinning Cricket Ball */
+.css-ball-3d {
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #ff8a80, #c1121f 45%, #4a0006);
+  box-shadow: 0 0 50px rgba(255, 59, 78, 0.55);
+  position: relative;
+  overflow: hidden;
+  animation: ball-float 4s ease-in-out infinite;
+}
+.css-ball-3d::before {
+  content: '';
+  position: absolute;
+  inset: -10% 34%;
+  border: 3px dashed #ffe9d0;
+  border-width: 0 3px;
+  border-radius: 50%;
+  animation: seam-spin 3s linear infinite;
+}
+
+/* Gradient shine text */
+.gradient-shine {
+  background: linear-gradient(
+    90deg,
+    var(--fx-accent, #b8f55b),
+    var(--fx-primary, #00e5ff),
+    var(--fx-secondary, #7c5cff),
+    var(--fx-tertiary, #ff3d9a),
+    var(--fx-accent, #ffb547),
+    var(--fx-accent, #b8f55b)
+  );
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shine-flow 8s linear infinite;
+}
+
+@keyframes bat-drift {
+  0%, 100% { transform: translateY(0px) rotate(-18deg); }
+  50% { transform: translateY(-28px) rotate(-8deg); }
+}
+.animate-bat-drift {
+  animation: bat-drift 11s ease-in-out infinite;
+}
+
+/* Global 3D Tilt Card applied to every shadcn Card */
+.card-3d-tilt {
+  position: relative;
+  transform: perspective(950px) rotateX(var(--crx, 0deg)) rotateY(var(--cry, 0deg)) translateZ(var(--ctz, 0px));
+  transform-style: preserve-3d;
+  transition: transform 0.18s ease-out, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.card-3d-tilt:hover {
+  --ctz: 6px;
+  border-color: color-mix(in srgb, var(--fx-primary, #00e5ff) 45%, rgba(255,255,255,0.18));
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.5), 0 0 28px var(--fx-glow, rgba(124, 92, 255, 0.22));
+}
+.card-3d-tilt::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  background: radial-gradient(
+    circle at var(--cmx, 50%) var(--cmy, 50%),
+    color-mix(in srgb, var(--fx-primary, #00e5ff) 16%, transparent),
+    transparent 55%
+  );
+}
+.card-3d-tilt:hover::before {
+  opacity: 1;
+}
+
+.silent-mode .card-3d-tilt {
+  transform: none !important;
+}
+.silent-mode .card-3d-tilt::before {
+  display: none !important;
+}
+
+/* Custom Cricket Cursor hide native pointer only on desktop when active */
+@media (pointer: fine) {
+  body.krik-custom-cursor,
+  body.krik-custom-cursor a,
+  body.krik-custom-cursor button,
+  body.krik-custom-cursor [role='button'],
+  body.krik-custom-cursor select {
+    cursor: none !important;
+  }
+}
+
+@keyframes marquee-scroll {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll var(--marquee-duration, 32s) linear infinite;
+}
+.group:hover .group-hover\:paused {
+  animation-play-state: paused;
+}
+
+@keyframes beam-sweep {
+  from { transform: rotate(-16deg); }
+  to { transform: rotate(16deg); }
+}
+@keyframes spark-rise {
+  to { transform: translateY(-105vh); opacity: 0; }
+}
+@keyframes ball-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-14px); }
+}
+@keyframes seam-spin {
+  to { transform: rotateY(360deg); }
+}
+@keyframes shine-flow {
+  to { background-position: 300% 0; }
+}
+@keyframes chip-pop {
+  from { transform: scale(0) rotate(-180deg); }
+  to { transform: scale(1) rotate(0deg); }
+}
+.animate-chip-pop {
+  animation: chip-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stadium-beam,
+  .stadium-spark,
+  .css-ball-3d,
+  .css-ball-3d::before,
+  .gradient-shine,
+  .animate-marquee,
+  .animate-chip-pop {
+    animation: none !important;
+  }
+  .tilt-glass {
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+.silent-mode .stadium-beam,
+.silent-mode .stadium-spark,
+.silent-mode .css-ball-3d,
+.silent-mode .css-ball-3d::before,
+.silent-mode .gradient-shine,
+.silent-mode .animate-marquee,
+.silent-mode .animate-chip-pop {
+  animation: none !important;
+}
+.silent-mode .tilt-glass {
+  transform: none !important;
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #030819; }
+::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: #334155; }

@@ -1,0 +1,16 @@
+{
+  "name": "KRIKBUZZ LIVE",
+  "short_name": "Krikbuzz",
+  "description": "Every Ball. Every Insight. Every Fan. Real-time AI cricket match centre & multilingual voice companion.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090D12",
+  "theme_color": "#B8F55B",
+  "icons": [
+    {
+      "src": "/crests/krikbuzz-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
