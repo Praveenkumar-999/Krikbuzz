@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build outputs
+dist/
+**/dist/
+build/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Local embedded database & logs
+.pglite-data/
+*.log
+npm-debug.log*
+coverage/
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
