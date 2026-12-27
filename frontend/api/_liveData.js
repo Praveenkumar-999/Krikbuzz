@@ -3,13 +3,18 @@
 // and Cricbuzz RapidAPI (with cooldown when rate-limited/403/unreachable).
 // Never exposes API keys to the client.
 
-const CACHE_TTL_MS = 12_000;
-const SCORECARD_TTL_MS = 15_000;
+const CACHE_TTL_MS = 30_000;
+const CRICKETDATA_TTL_MS = 60_000;
+const SCORECARD_TTL_MS = 90_000;
 const RAPIDAPI_COOLDOWN_MS = 10 * 60 * 1000;
+const CRICKETDATA_COOLDOWN_MS = 15 * 60 * 1000;
 
 let cachedState = null;
 let cachedAt = 0;
 let rapidApiCooldownUntil = 0;
+let cricketDataCooldownUntil = 0;
+let lastGoodCdMatches = [];
+let lastGoodCdAt = 0;
 const scorecardCache = new Map();
 
 const TEAM_COLORS = [
@@ -236,13 +241,21 @@ async function fetchEspnRss() {
 
 async function fetchCricketData() {
   const apiKey = process.env.CRICKETDATA_API_KEY;
-  if (!apiKey) return [];
+  if (!apiKey) return lastGoodCdMatches;
+  if (Date.now() < cricketDataCooldownUntil) return lastGoodCdMatches;
+  if (lastGoodCdMatches.length && Date.now() - lastGoodCdAt < CRICKETDATA_TTL_MS) {
+    return lastGoodCdMatches;
+  }
   const res = await fetchJsonWithTimeout(
     `https://api.cricapi.com/v1/currentMatches?apikey=${encodeURIComponent(apiKey)}&offset=0`,
     {},
     4500
   );
-  if (!res.ok || !Array.isArray(res.data?.data)) return [];
+  if (res.data?.status === 'failure' || /blocked|limit/i.test(String(res.data?.reason || ''))) {
+    cricketDataCooldownUntil = Date.now() + CRICKETDATA_COOLDOWN_MS;
+    return lastGoodCdMatches;
+  }
+  if (!res.ok || !Array.isArray(res.data?.data)) return lastGoodCdMatches;
   const out = [];
   for (const m of res.data.data) {
     const title = m.name || `${m.teams?.[0] || 'TBA'} vs ${m.teams?.[1] || 'TBA'}`;
@@ -302,6 +315,10 @@ async function fetchCricketData() {
       liveScoreText,
       _source: 'cricketdata',
     });
+  }
+  if (out.length > 0) {
+    lastGoodCdMatches = out;
+    lastGoodCdAt = Date.now();
   }
   return out;
 }
@@ -499,14 +516,17 @@ export async function fetchMatchScorecardAndComm(match) {
   let nonStrikerName = '';
   let currentBowler = '';
 
-  // 1) CricketData.org real scorecard
-  if (match.id.startsWith('cd-') && process.env.CRICKETDATA_API_KEY) {
+  // 1) CricketData.org real scorecard (skip if on quota cooldown)
+  if (match.id.startsWith('cd-') && process.env.CRICKETDATA_API_KEY && Date.now() >= cricketDataCooldownUntil) {
     const rawId = match.id.slice(3);
     const res = await fetchJsonWithTimeout(
       `https://api.cricapi.com/v1/match_scorecard?apikey=${encodeURIComponent(process.env.CRICKETDATA_API_KEY)}&id=${encodeURIComponent(rawId)}`,
       {},
       5000
     );
+    if (res.data?.status === 'failure' || /blocked|limit/i.test(String(res.data?.reason || ''))) {
+      cricketDataCooldownUntil = Date.now() + CRICKETDATA_COOLDOWN_MS;
+    }
     const cdScorecard = res.data?.data?.scorecard;
     const cdScores = res.data?.data?.score;
     if (res.ok && Array.isArray(cdScorecard) && cdScorecard.length > 0) {

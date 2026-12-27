@@ -68,6 +68,25 @@ export function Navbar() {
     setMatchesDrawerOpen(false);
   }, [pathname]);
 
+  // Lock background page scroll while the Matches dropdown drawer is open
+  // so wheel/touch scrolling moves the matches list instead of the Home page behind it.
+  useEffect(() => {
+    if (!matchesDrawerOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevTouchAction = document.body.style.touchAction;
+    document.body.style.overflow = 'hidden';
+    document.body.style.touchAction = 'none';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMatchesDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.touchAction = prevTouchAction;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [matchesDrawerOpen]);
+
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 44);
     onScroll();
@@ -289,14 +308,24 @@ export function Navbar() {
         {/* EFFECTIVE DOWN SUB-NAVBAR: International | Leagues (IPL) | Domestic */}
         <AnimatePresence>
           {matchesDrawerOpen && (
-            <motion.div
-              initial={silentMode ? false : { opacity: 0, y: -12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.2 }}
-              className="mx-auto mt-3 max-w-5xl px-4"
-            >
-              <div className="rounded-3xl border border-white/20 bg-[#071024]/95 p-5 backdrop-blur-2xl shadow-[0_24px_70px_rgba(0,0,0,0.85)]">
+            <>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                onClick={() => setMatchesDrawerOpen(false)}
+                className="fixed inset-0 -z-10 bg-black/60 backdrop-blur-sm"
+                aria-hidden="true"
+              />
+              <motion.div
+                initial={silentMode ? false : { opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.2 }}
+                className="relative mx-auto mt-3 max-w-5xl px-4"
+              >
+                <div className="max-h-[calc(100vh-110px)] overflow-y-auto overscroll-contain touch-pan-y rounded-3xl border border-white/20 bg-[#071024]/98 p-5 backdrop-blur-2xl shadow-[0_24px_70px_rgba(0,0,0,0.9)]">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
                   <div className="flex flex-wrap gap-2">
                     {[
@@ -463,6 +492,7 @@ export function Navbar() {
                 </div>
               </div>
             </motion.div>
+            </>
           )}
         </AnimatePresence>
 
