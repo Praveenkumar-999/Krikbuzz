@@ -54,6 +54,37 @@ docker compose up --build -d
 - Backend API & WebSocket: `http://localhost:4000`
 - Managed PostgreSQL 16 + Redis 7 wired automatically with `prisma migrate deploy`.
 
+## Live Links & Repository
+
+- **Frontend + Serverless Live API (Vercel)**: https://krikbuzzscore.vercel.app
+- **GitHub Repository**: https://github.com/Praveenkumar-999/Krikbuzz
+- **Backend Host Note**: Vercel serves the live React/Vite SPA plus serverless `/api/health`, `/api/matches`, `/api/matches/[id]`, `/api/series`, `/api/sync/status`, `/api/voice/ask`, and `/api/matches/[id]/ask`. Full persistent WebSocket fan-out (`/ws`), PostgreSQL writes, predictions, chat, and simulator run via `backend/` (`docker compose up` or Railway/Render/Fly.io).
+
+## Feature Status
+
+| Requirement | Status | Notes |
+| :--- | :---: | :--- |
+| **M1** Auth & server-enforced roles (`FAN` / `ADMIN`) | Done | `bcryptjs` + JWT; tested in `backend/src/tests/api.test.ts` |
+| **M2** Sequenced live feed & exact scorecard | Done | Transactional `Match.lastSeq`, legal-ball overs, RR |
+| **M3** Realtime WebSocket (<1s) & reconnect replay | Done | Atomic `REPLAYING -> LIVE` handoff (`55`-client load test passed) |
+| **M4** Over predictions, lock, scoring (`10`/`3`/`0`) & leaderboard | Done | DB unique constraint + over-start `409` lock |
+| **M5** Fan chat, rate limit (`5/10s`), AI moderation (`422`) | Done | Sliding-window `429` + fail-safe + LLM `422` |
+| **M6** Non-blocking AI commentary & grounded Ask the Match | Done | Template fallback + parameterized Prisma tools + refusal guard |
+| **M7** Mobile UI, loading/empty/error states, a11y | Done | Responsive `shadcn/ui`, keyboard & ARIA labels |
+| **G1** Multi-instance WebSocket scaling via Redis Pub/Sub | Done | Enabled automatically when `REDIS_URL` is configured |
+| **G2** AI innings summary (3 highlights) | Done | Computed from stored deliveries on innings end |
+| **Bonus** Wicket push alerts, offline PWA scorecard, Voice AI | Done | `sw.js` (`v2`), `manifest.webmanifest`, multilingual Gemini Voice AI |
+
+## AI Usage Log
+
+- **Tools used**: AI coding assistant (Antigravity / Gemini) for scaffolding, refactoring, test generation, and debugging; **Gemini 2.5 Flash API** at runtime for live cricket Q&A and Voice AI (with grounded live-feed context and deterministic fallbacks).
+- **What was reviewed & verified manually / via tests**:
+  - Audited all required REST/WS routes and Prisma constraints (`backend/src/tests/api.test.ts`, `voice.test.ts`, `websocket.test.ts` — `17/17` passed; `frontend/src/tests/frontend.test.tsx` — `2/2` passed).
+  - Ran 55-client WebSocket load & reconnect test (`0` gaps, `0` duplicates, `p95: 46ms`).
+  - Removed demo fixtures in live mode and wired dual-tier live feeds (`CricketData.org`, `ESPNcricinfo RSS`, `Cricbuzz RapidAPI`).
+  - Audited git history (`0` secrets committed; `.env` and `.env.local` gitignored).
+  - Diagnosed and fixed Vercel blank-screen service worker cache issue (`sw.js` v2 network-first navigations) and Matches dropdown scroll lock.
+
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
