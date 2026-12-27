@@ -19,12 +19,12 @@ const CATEGORIES: Array<{ id: 'ALL' | MatchCategory; label: string }> = [
 
 export function MatchesHubPage() {
   const [cat, setCat] = useState<'ALL' | MatchCategory>('ALL');
-  const [statusTab, setStatusTab] = useState<'live' | 'upcoming' | 'completed' | 'series'>('upcoming');
+  const [statusTab, setStatusTab] = useState<'live' | 'upcoming' | 'completed' | 'series'>('live');
 
   const { data: matchesData, isLoading: matchesLoading } = useQuery({
     queryKey: ['matches'],
     queryFn: () => apiRequest<{ matches: MatchListItem[] }>('/api/matches'),
-    refetchInterval: 4000,
+    refetchInterval: 12000,
   });
 
   const { data: seriesData, isLoading: seriesLoading } = useQuery({
@@ -221,7 +221,8 @@ export function MatchesHubPage() {
     );
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-3 pt-28 pb-28 sm:space-y-6 sm:px-6 sm:pt-28">
+    <div className="relative z-10 min-h-screen bg-[#090D12]/90 backdrop-blur-md">
+      <div className="mx-auto max-w-7xl space-y-5 px-3 pt-28 pb-28 sm:space-y-6 sm:px-6 sm:pt-32">
       <div className="space-y-2">
         <Badge variant="default">
           <Globe className="h-3.5 w-3.5" /> CRICBUZZ LIVE & SCHEDULE HUB
@@ -389,6 +390,7 @@ export function MatchesHubPage() {
           )}
         </TabsContent>
       </Tabs>
+      </div>
     </div>
   );
 }

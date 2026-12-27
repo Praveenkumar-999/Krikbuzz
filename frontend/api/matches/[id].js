@@ -14,8 +14,9 @@ export default async function handler(req, res) {
       return;
     }
 
+    const payload = await buildMatchDetail(match);
     res.setHeader('Cache-Control', 's-maxage=10, stale-while-revalidate=20');
-    res.status(200).json(buildMatchDetail(match));
+    res.status(200).json(payload);
   } catch (err) {
     res.status(502).json({ error: err?.message || 'Failed to load match details' });
   }

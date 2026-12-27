@@ -100,7 +100,7 @@ export function MatchCentrePage() {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['match-centre', id],
     queryFn: () => apiRequest<MatchCentrePayload>(`/api/matches/${id}`),
-    refetchInterval: silentMode ? 15000 : 3000,
+    refetchInterval: silentMode ? 20000 : 12000,
   });
 
   const socket = useMatchSocket({
@@ -193,7 +193,8 @@ export function MatchCentrePage() {
     );
   }
 
-  const { match, activeInningsState, scorecards, whatChanged, capsule, recentDeliveries } = data;
+  const { match, activeInningsState, scorecards = [], whatChanged, capsule } = data;
+  const recentDeliveries = data.recentDeliveries ?? [];
   const activeCard = scorecards[scorecards.length - 1];
   const inn1Card = scorecards[0];
   const inn2Card = scorecards[1];

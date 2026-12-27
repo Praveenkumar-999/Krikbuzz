@@ -200,9 +200,14 @@ export function useMatchSocket({
       setStatus('reconnecting');
       const attempt = reconnectAttemptRef.current;
       reconnectAttemptRef.current = attempt + 1;
-      const delayMs = silentMode
-        ? Math.min(12000, 2000 * Math.pow(1.6, attempt))
-        : Math.min(8000, 1000 * Math.pow(1.5, attempt));
+      const hasExplicitWs = Boolean(import.meta.env.VITE_WS_URL);
+      // On static/serverless hosts (e.g. Vercel without VITE_WS_URL), back off smoothly
+      // after 2 failed attempts so Match Centre stays responsive via HTTP polling.
+      const delayMs = !hasExplicitWs && attempt >= 2
+        ? 60000
+        : silentMode
+          ? Math.min(12000, 2000 * Math.pow(1.6, attempt))
+          : Math.min(8000, 1000 * Math.pow(1.5, attempt));
       reconnectTimerRef.current = window.setTimeout(() => {
         connect();
       }, delayMs);
