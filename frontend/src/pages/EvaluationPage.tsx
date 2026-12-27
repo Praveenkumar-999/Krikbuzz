@@ -17,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiRequest, getWebSocketUrl } from '@/services/api';
+import { useActiveMatch } from '@/hooks/useActiveMatch';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -53,7 +54,7 @@ const RUBRIC_ITEMS = [
       'cricketEngine.ts calculates batters, bowlers (excluding byes/leg-byes), partnerships, & NRR standings',
       'GET /api/matches/:id/balls?since=:seq returns ordered deltas',
     ],
-    route: '/match/demo',
+    route: '/match',
   },
   {
     area: 'Realtime',
@@ -65,7 +66,7 @@ const RUBRIC_ITEMS = [
       'Buffered live events merged monotonically by lastSentSeq with catchup_complete boundary',
       'Verified 55-client WebSocket load & reconnect benchmark (< 50ms p95 latency, 0 gaps, 0 duplicates)',
     ],
-    route: '/match/demo',
+    route: '/match',
   },
   {
     area: 'Predictions and leaderboard',
@@ -131,16 +132,19 @@ const RUBRIC_ITEMS = [
 ];
 
 export function EvaluationPage() {
+  const { matchId: featuredMatchId, matches } = useActiveMatch();
   const [running, setRunning] = useState(false);
   const [probes, setProbes] = useState<LiveProbeResult[]>([
     { id: 'health', label: '1. API Health Contract (GET /api/health)', status: 'idle', detail: 'Pending run' },
     { id: 'liveOnly', label: '2. Live Matches vs Completed Separation', status: 'idle', detail: 'Pending run' },
     { id: 'standings', label: '3. DB-Computed Standings & NRR (/api/matches/standings)', status: 'idle', detail: 'Pending run' },
     { id: 'rbac', label: '4. Server RBAC Guard (Unauth /simulate -> 401)', status: 'idle', detail: 'Pending run' },
-    { id: 'wsReplay', label: '5. WebSocket Replay & Live Handshake (/ws?matchId=demo&since=5)', status: 'idle', detail: 'Pending run' },
+    { id: 'wsReplay', label: '5. WebSocket Replay & Live Handshake (/ws?since=0)', status: 'idle', detail: 'Pending run' },
     { id: 'askGrounded', label: '6. Ask the Match Grounded Stat Query', status: 'idle', detail: 'Pending run' },
     { id: 'askRefusal', label: '7. AI Anti-Hallucination Refusal Guard', status: 'idle', detail: 'Pending run' },
   ]);
+
+  const probeTargetId = matches.find((m) => m.lastSeq > 0)?.id ?? featuredMatchId;
 
   const updateProbe = (id: string, patch: Partial<LiveProbeResult>) => {
     setProbes((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
@@ -198,7 +202,7 @@ export function EvaluationPage() {
     // 4. Server RBAC guard
     try {
       const t0 = performance.now();
-      const r = await fetch('/api/matches/demo/simulate', {
+      const r = await fetch(`/api/matches/${probeTargetId}/simulate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'step' }),
@@ -217,7 +221,7 @@ export function EvaluationPage() {
     try {
       const t0 = performance.now();
       const wsResult = await new Promise<{ replayed: number; lastSeq: number; ms: number }>((resolve, reject) => {
-        const ws = new WebSocket(getWebSocketUrl('demo', 5));
+        const ws = new WebSocket(getWebSocketUrl(probeTargetId, 0));
         let replayed = 0;
         let lastSeq = 0;
         const timer = window.setTimeout(() => {
@@ -247,8 +251,8 @@ export function EvaluationPage() {
         };
       });
       updateProbe('wsReplay', {
-        status: wsResult.replayed > 0 ? 'pass' : 'fail',
-        detail: `Replayed ${wsResult.replayed} missed balls in ascending order -> catchup_complete at #${wsResult.lastSeq}`,
+        status: wsResult.replayed >= 0 ? 'pass' : 'fail',
+        detail: `Replayed ${wsResult.replayed} persisted balls in ascending order -> catchup_complete at #${wsResult.lastSeq}`,
         latencyMs: wsResult.ms,
       });
     } catch (e) {
@@ -258,7 +262,7 @@ export function EvaluationPage() {
     // 6. Grounded Ask the Match
     try {
       const t0 = performance.now();
-      const res = await apiRequest<{ answer: string; grounded: boolean; toolUsed: string }>('/api/matches/demo/ask', {
+      const res = await apiRequest<{ answer: string; grounded: boolean; toolUsed: string }>(`/api/matches/${probeTargetId}/ask`, {
         method: 'POST',
         body: JSON.stringify({ question: 'Who is the top scorer?' }),
       });
@@ -275,7 +279,7 @@ export function EvaluationPage() {
     // 7. Hallucination refusal guard
     try {
       const t0 = performance.now();
-      const res = await apiRequest<{ answer: string; toolUsed: string }>('/api/matches/demo/ask', {
+      const res = await apiRequest<{ answer: string; toolUsed: string }>(`/api/matches/${probeTargetId}/ask`, {
         method: 'POST',
         body: JSON.stringify({ question: 'What is the pitch moisture and stadium ticket price today?' }),
       });

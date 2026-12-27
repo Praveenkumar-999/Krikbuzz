@@ -5,6 +5,7 @@ import { Brain, CheckCircle2, Copy, Flame, ShieldAlert, TrendingUp } from 'lucid
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiRequest } from '@/services/api';
 import { useApp } from '@/contexts/AppContext';
+import { useActiveMatch } from '@/hooks/useActiveMatch';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,20 +14,17 @@ import type { MatchCentrePayload, MatchListItem } from '@/types/cricket';
 
 export function IntelligencePage() {
   const { silentMode } = useApp();
-  const [selectedMatchId, setSelectedMatchId] = useState('demo');
-
-  const { data: matchesData } = useQuery({
-    queryKey: ['matches'],
-    queryFn: () => apiRequest<{ matches: MatchListItem[] }>('/api/matches'),
-  });
+  const [manualId, setManualId] = useState<string>('');
+  const { matches, matchId: selectedMatchId } = useActiveMatch(manualId || undefined);
 
   const { data, isLoading } = useQuery({
     queryKey: ['match-centre', selectedMatchId],
     queryFn: () => apiRequest<MatchCentrePayload>(`/api/matches/${selectedMatchId}`),
+    enabled: Boolean(selectedMatchId),
     refetchInterval: silentMode ? 15000 : 5000,
   });
 
-  const selectableMatches = (matchesData?.matches ?? []).filter((m) => m.status !== 'UPCOMING');
+  const selectableMatches = matches.filter((m) => m.status !== 'UPCOMING');
 
   const shareSummary = () => {
     if (!data?.capsule) return;
@@ -67,18 +65,14 @@ export function IntelligencePage() {
           <select
             aria-label="Select match"
             value={selectedMatchId}
-            onChange={(e) => setSelectedMatchId(e.target.value)}
+            onChange={(e) => setManualId(e.target.value)}
             className="h-10 rounded-full border border-white/15 bg-[#151F29] px-4 text-sm text-[#F5F7FA]"
           >
-            {selectableMatches.length === 0 ? (
-              <option value="demo">India vs Sri Lanka (LIVE)</option>
-            ) : (
-              selectableMatches.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.title} ({m.status})
-                </option>
-              ))
-            )}
+            {selectableMatches.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.title} ({m.status})
+              </option>
+            ))}
           </select>
           <Button variant="secondary" size="sm" onClick={shareSummary}>
             <Copy className="h-3.5 w-3.5" /> Share Insight Card

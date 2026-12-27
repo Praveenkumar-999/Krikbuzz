@@ -5,6 +5,7 @@ import { AlertTriangle, MessageSquare, Send, ShieldCheck, Users } from 'lucide-r
 import { apiRequest } from '@/services/api';
 import { useApp } from '@/contexts/AppContext';
 import { useMatchSocket } from '@/hooks/useMatchSocket';
+import { useActiveMatch } from '@/hooks/useActiveMatch';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,14 +17,15 @@ const REACTIONS = ['🔥', '🏏', '👏', '😱', '💯'];
 export function StadiumPage() {
   const { user, setAuthModalOpen, silentMode } = useApp();
   const queryClient = useQueryClient();
-  const [room, setRoom] = useState<'ALL' | 'IND' | 'SL'>('ALL');
+  const { match, matchId } = useActiveMatch();
+  const [room, setRoom] = useState<string>('ALL');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [moderationWarning, setModerationWarning] = useState<string | null>(null);
   const [liveMessages, setLiveMessages] = useState<ChatMessageItem[]>([]);
 
   const { data } = useQuery({
-    queryKey: ['chat', 'demo', room],
+    queryKey: ['chat', matchId, room],
     queryFn: () =>
       apiRequest<{
         messages: ChatMessageItem[];
@@ -35,7 +37,8 @@ export function StadiumPage() {
           teamSupport: Record<string, number>;
           trendingTopics: string[];
         };
-      }>(`/api/matches/demo/chat?room=${room}`),
+      }>(`/api/matches/${matchId}/chat?room=${room}`),
+    enabled: Boolean(matchId),
     refetchInterval: silentMode ? 15000 : 10000,
   });
 
@@ -46,13 +49,13 @@ export function StadiumPage() {
   }, [data?.messages]);
 
   const socket = useMatchSocket({
-    matchId: 'demo',
+    matchId,
     silentMode,
     onChatEvent: (msg) => {
       if (room === 'ALL' || msg.room === room) {
         setLiveMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
       }
-      void queryClient.invalidateQueries({ queryKey: ['chat', 'demo', room] });
+      void queryClient.invalidateQueries({ queryKey: ['chat', matchId, room] });
     },
     onReactionEvent: ({ messageId, reactions }) => {
       setLiveMessages((prev) =>
@@ -72,12 +75,12 @@ export function StadiumPage() {
     setModerationWarning(null);
     setSending(true);
     try {
-      await apiRequest('/api/matches/demo/chat', {
+      await apiRequest(`/api/matches/${matchId}/chat`, {
         method: 'POST',
         body: JSON.stringify({ text, room }),
       });
       setText('');
-      await queryClient.invalidateQueries({ queryKey: ['chat', 'demo', room] });
+      await queryClient.invalidateQueries({ queryKey: ['chat', matchId, room] });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to send message';
       setModerationWarning(msg);
@@ -93,7 +96,7 @@ export function StadiumPage() {
       return;
     }
     try {
-      await apiRequest(`/api/matches/demo/chat/${messageId}/react`, {
+      await apiRequest(`/api/matches/${matchId}/chat/${messageId}/react`, {
         method: 'POST',
         body: JSON.stringify({ emoji }),
       });
@@ -129,9 +132,9 @@ export function StadiumPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex gap-1.5">
                 {[
-                  { id: 'ALL' as const, label: 'Global Stadium' },
-                  { id: 'IND' as const, label: 'Team India Room' },
-                  { id: 'SL' as const, label: 'Sri Lanka Room' },
+                  { id: 'ALL', label: 'Global Stadium' },
+                  { id: match?.teamAShort ?? 'IND', label: `${match?.teamAName ?? 'Home'} Room` },
+                  { id: match?.teamBShort ?? 'SL', label: `${match?.teamBName ?? 'Away'} Room` },
                 ].map((r) => (
                   <button
                     key={r.id}

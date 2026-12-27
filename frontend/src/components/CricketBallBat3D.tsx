@@ -171,8 +171,19 @@ export function CricketBallBat3D({
               </div>
             </div>
             {ball && (
-              <div className="text-right font-mono text-xs text-[#F5F7FA]">
-                Zone: <span className="text-[#B8F55B]">{(ball.shotRegion ?? 'straight').replace('_', ' ')}</span>
+              <div className="text-right font-mono text-xs text-[#F5F7FA] space-y-0.5">
+                {ball.speedKmh ? (
+                  <div>
+                    Speed: <span className="text-[#FFB547] font-bold">{ball.speedKmh} km/h</span>
+                  </div>
+                ) : null}
+                <div>
+                  {ball.shotRegion ? (
+                    <>Shot/Zone: <span className="text-[#B8F55B]">{ball.shotRegion.replace(/_/g, ' ')}</span></>
+                  ) : (
+                    <span className="text-[#94A3B8]">Speed / Zone: {ball.speedKmh ? 'Verified' : 'Awaiting radar'}</span>
+                  )}
+                </div>
               </div>
             )}
           </motion.div>

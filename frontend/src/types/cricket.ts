@@ -23,12 +23,13 @@ export interface InningsSummaryItem {
   runRate: number;
 }
 
-export type MatchCategory = 'INTERNATIONAL' | 'LEAGUE' | 'DOMESTIC';
+export type MatchCategory = 'INTERNATIONAL' | 'LEAGUE' | 'DOMESTIC' | 'WOMEN';
 
 export interface MatchListItem {
   id: string;
   title: string;
   series: string;
+  seriesId?: number | null;
   format: string;
   category: MatchCategory;
   leagueBadge: string;
@@ -54,6 +55,79 @@ export interface MatchListItem {
   liveScoreText: string;
 }
 
+export interface SeriesDirectoryItem {
+  id: number;
+  name: string;
+  monthLabel: string;
+  category: MatchCategory;
+  leagueBadge: string;
+  hasPointsTable: boolean;
+  startDt: number | null;
+  endDt: number | null;
+}
+
+export interface SeriesMatchEntry {
+  id: string;
+  matchId: number;
+  seriesId: number;
+  seriesName: string;
+  matchDesc: string;
+  format: string;
+  status: MatchStatus;
+  stateLabel: string;
+  statusText: string;
+  venue: string;
+  startDate: string;
+  teamAName: string;
+  teamAShort: string;
+  teamBName: string;
+  teamBShort: string;
+  teamAScore: string | null;
+  teamBScore: string | null;
+}
+
+export interface SeriesDetailResponse {
+  seriesId: number;
+  seriesName: string;
+  category: MatchCategory;
+  leagueBadge: string;
+  hasPointsTable: boolean;
+  counts: {
+    all: number;
+    live: number;
+    upcoming: number;
+    completed: number;
+  };
+  live: SeriesMatchEntry[];
+  upcoming: SeriesMatchEntry[];
+  completed: SeriesMatchEntry[];
+  all: SeriesMatchEntry[];
+}
+
+export interface PointsTableRow {
+  teamName: string;
+  teamFullName: string;
+  played: number;
+  won: number;
+  lost: number;
+  tied: number;
+  noResult: number;
+  points: number;
+  nrr: string;
+  form: string[];
+}
+
+export interface PointsTableResponse {
+  seriesId: number;
+  seriesName: string;
+  hasPointsTable: boolean;
+  reason?: string;
+  groups: Array<{
+    groupName: string;
+    rows: PointsTableRow[];
+  }>;
+}
+
 export interface BallRecord {
   id?: string;
   matchId: string;
@@ -75,6 +149,7 @@ export interface BallRecord {
   dismissedPlayer: string | null;
   commentary: string;
   shotRegion: string | null;
+  speedKmh?: number | null;
   timestamp: string;
   badge?: string;
   aiCommentary?: {
@@ -96,6 +171,7 @@ export interface BatterStats {
   dismissalType: string | null;
   dismissedBy: string | null;
   dotBalls: number;
+  outDesc?: string;
 }
 
 export interface BowlerStats {

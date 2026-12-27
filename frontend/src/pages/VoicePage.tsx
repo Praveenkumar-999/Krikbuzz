@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Bell, BookOpen, Mic, MicOff, RotateCcw, Send, ShieldCheck, Square, Volume2 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { useVoiceAssistant } from '@/hooks/useVoiceAssistant';
+import { useActiveMatch } from '@/hooks/useActiveMatch';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -58,6 +59,7 @@ export function VoicePage() {
   const [typedQuery, setTypedQuery] = useState('');
   const [showTerms, setShowTerms] = useState(false);
 
+  const { matchId } = useActiveMatch();
   const {
     listening,
     speaking,
@@ -72,7 +74,7 @@ export function VoicePage() {
     stopSpeaking,
     repeatAnswer,
     submitVoiceQuery,
-  } = useVoiceAssistant('demo');
+  } = useVoiceAssistant(matchId);
 
   const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

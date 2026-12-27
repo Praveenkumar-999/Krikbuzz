@@ -4,6 +4,7 @@ import { Award, BarChart3 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiRequest } from '@/services/api';
 import { useApp } from '@/contexts/AppContext';
+import { useActiveMatch } from '@/hooks/useActiveMatch';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -18,20 +19,17 @@ import type { MatchCentrePayload, MatchListItem } from '@/types/cricket';
 
 export function AnalyticsPage() {
   const { silentMode, openPlayerBio } = useApp();
-  const [matchId, setMatchId] = useState('demo');
-
-  const { data: matchesData } = useQuery({
-    queryKey: ['matches'],
-    queryFn: () => apiRequest<{ matches: MatchListItem[] }>('/api/matches'),
-  });
+  const [selectedId, setSelectedId] = useState<string>('');
+  const { matches, matchId } = useActiveMatch(selectedId || undefined);
 
   const { data } = useQuery({
     queryKey: ['match-centre', matchId],
     queryFn: () => apiRequest<MatchCentrePayload>(`/api/matches/${matchId}`),
+    enabled: Boolean(matchId),
     refetchInterval: silentMode ? 15000 : 6000,
   });
 
-  const selectableMatches = (matchesData?.matches ?? []).filter((m) => m.status !== 'UPCOMING');
+  const selectableMatches = matches.filter((m) => m.status !== 'UPCOMING');
   const activeCard = data?.scorecards?.[data.scorecards.length - 1];
   const batters = activeCard?.batters ?? [];
   const bowlers = activeCard?.bowlers ?? [];
@@ -53,18 +51,14 @@ export function AnalyticsPage() {
         <select
           aria-label="Select match"
           value={matchId}
-          onChange={(e) => setMatchId(e.target.value)}
+          onChange={(e) => setSelectedId(e.target.value)}
           className="h-10 rounded-full border border-white/15 bg-[#151F29] px-4 text-sm text-[#F5F7FA]"
         >
-          {selectableMatches.length === 0 ? (
-            <option value="demo">India vs Sri Lanka (LIVE)</option>
-          ) : (
-            selectableMatches.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.title} ({m.status})
-              </option>
-            ))
-          )}
+          {selectableMatches.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.title} ({m.status})
+            </option>
+          ))}
         </select>
       </div>
 

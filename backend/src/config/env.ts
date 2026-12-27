@@ -29,6 +29,12 @@ export const env = {
   simulatorEnabled: (process.env.SIMULATOR_ENABLED ?? 'true') !== 'false',
   simulatorIntervalMs: Number(process.env.SIMULATOR_INTERVAL_MS ?? 3000),
   simulatorSeed: Number(process.env.SIMULATOR_SEED ?? 20261224),
+  demoMatchEnabled:
+    (process.env.NODE_ENV ?? 'development') === 'test'
+      ? true
+      : process.env.DEMO_MATCH_ENABLED !== undefined
+        ? process.env.DEMO_MATCH_ENABLED !== 'false'
+        : !(process.env.CRICBUZZ_RAPIDAPI_KEY || process.env.CRICKETDATA_API_KEY),
   aiProvider: process.env.AI_PROVIDER ?? 'auto',
   geminiApiKey: process.env.GEMINI_API_KEY ?? '',
   geminiModel: process.env.GEMINI_MODEL ?? 'gemini-2.5-flash',

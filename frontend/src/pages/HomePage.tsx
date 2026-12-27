@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '@/services/api';
 import { useApp, type EffectTheme } from '@/contexts/AppContext';
+import { pickFeaturedMatch } from '@/hooks/useActiveMatch';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -32,6 +33,7 @@ import { TiltGlassCard } from '@/components/TiltGlassCard';
 import { WaveCanvas } from '@/components/WaveCanvas';
 import { MatchIdentityHeader } from '@/components/MatchIdentityHeader';
 import { Stumps3DStage } from '@/components/Stumps3DStage';
+import { KrikbuzzLogo } from '@/components/KrikbuzzLogo';
 import type { BallRecord, ChatMessageItem, LeaderboardEntry, MatchCategory, MatchCentrePayload, MatchListItem } from '@/types/cricket';
 
 const EFFECT_PALETTES: Array<{ id: EffectTheme; label: string; color: string }> = [
@@ -75,64 +77,50 @@ export function HomePage() {
     refetchInterval: silentMode ? 12000 : 4000,
   });
 
+  const matches = matchesData?.matches ?? [];
+  const demoMatch = pickFeaturedMatch(matches);
+  const featuredId = demoMatch?.id ?? '';
+
   const { data: demoCentre } = useQuery({
-    queryKey: ['match-centre', 'demo'],
-    queryFn: () => apiRequest<MatchCentrePayload>('/api/matches/demo'),
+    queryKey: ['match-centre', featuredId],
+    queryFn: () => apiRequest<MatchCentrePayload>(`/api/matches/${featuredId}`),
+    enabled: Boolean(featuredId),
     refetchInterval: silentMode ? 12000 : 5000,
   });
 
   const { data: lbData } = useQuery({
-    queryKey: ['leaderboard', 'demo'],
-    queryFn: () => apiRequest<{ leaderboard: LeaderboardEntry[] }>('/api/matches/demo/leaderboard'),
+    queryKey: ['leaderboard', featuredId],
+    queryFn: () => apiRequest<{ leaderboard: LeaderboardEntry[] }>(`/api/matches/${featuredId}/leaderboard`),
+    enabled: Boolean(featuredId),
     refetchInterval: silentMode ? 15000 : 8000,
   });
 
   const { data: chatData } = useQuery({
-    queryKey: ['chat', 'demo', 'ALL'],
+    queryKey: ['chat', featuredId, 'ALL'],
     queryFn: () =>
       apiRequest<{
         messages: ChatMessageItem[];
         fanPulse: { teamSupport: Record<string, number>; mostDiscussedPlayer: string };
-      }>('/api/matches/demo/chat?room=ALL'),
+      }>(`/api/matches/${featuredId}/chat?room=ALL`),
+    enabled: Boolean(featuredId),
     refetchInterval: silentMode ? 15000 : 7000,
   });
-
-  const matches = matchesData?.matches ?? [];
-  const demoMatch = matches.find((m) => m.id === 'demo') ?? matches[0];
   const liveMatches = matches.filter((m) => m.status === 'LIVE' || m.status === 'INNINGS_BREAK');
   const liveInternationalMatches = liveMatches.filter((m) => (m.category ?? 'INTERNATIONAL') === 'INTERNATIONAL');
   const liveLeagueMatches = liveMatches.filter((m) => m.category === 'LEAGUE');
   const liveDomesticMatches = liveMatches.filter((m) => m.category === 'DOMESTIC');
-  const upcomingMatches = matches.filter(
-    (m) => m.status === 'UPCOMING' && (selectedCategory === 'ALL' || (m.category ?? 'INTERNATIONAL') === selectedCategory)
-  );
-  const completedMatches = matches.filter(
-    (m) => m.status === 'COMPLETED' && (selectedCategory === 'ALL' || (m.category ?? 'INTERNATIONAL') === selectedCategory)
-  );
+  const liveWomenMatches = liveMatches.filter((m) => m.category === 'WOMEN');
+  const upcomingMatchesAll = matches
+    .filter(
+      (m) => m.status === 'UPCOMING' && (selectedCategory === 'ALL' || (m.category ?? 'INTERNATIONAL') === selectedCategory)
+    )
+    .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+  const upcomingMatches = upcomingMatchesAll.slice(0, 4);
 
   const demoScore = demoCentre?.scorecards?.[demoCentre.scorecards.length - 1];
   const demoRecent = demoCentre?.recentDeliveries ?? [];
   const teamASupport = chatData?.fanPulse?.teamSupport?.[demoMatch?.teamAShort ?? 'IND'] ?? 62;
   const teamBSupport = chatData?.fanPulse?.teamSupport?.[demoMatch?.teamBShort ?? 'SL'] ?? 38;
-
-  const { data: standingsData } = useQuery({
-    queryKey: ['standings'],
-    queryFn: () =>
-      apiRequest<{
-        standings: Array<{
-          team: string;
-          short: string;
-          category: string;
-          played: number;
-          won: number;
-          lost: number;
-          pts: number;
-          nrr: string;
-        }>;
-      }>('/api/matches/standings'),
-    refetchInterval: silentMode ? 20000 : 10000,
-  });
-  const standings = standingsData?.standings ?? [];
 
   const { data: syncStatus } = useQuery({
     queryKey: ['sync-status'],
@@ -145,7 +133,7 @@ export function HomePage() {
     refetchInterval: 20000,
   });
 
-  const orbitMatches = liveMatches.slice(0, 3);
+  const orbitMatches = [...liveMatches, ...upcomingMatchesAll].slice(0, 3);
 
   return (
     <div className="min-h-screen pb-24 lg:pb-14">
@@ -165,19 +153,21 @@ export function HomePage() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e5182f] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-white shadow-[0_0_24px_rgba(229,24,47,0.6)]">
                   <Radio className="h-3 w-3 animate-pulse" />
-                  {liveMatches.length} LIVE MATCHES STREAMING
+                  {liveMatches.length > 0
+                    ? `${liveMatches.length} LIVE MATCHES STREAMING`
+                    : `${matches.length} REAL CRICKET MATCHES SYNCED`}
                 </span>
-                {syncStatus && syncStatus.syncedLiveCount > 0 && (
+                {syncStatus && (syncStatus.activeProvider === 'cricbuzz_rapidapi' || syncStatus.syncedLiveCount > 0) && (
                   <Badge variant="verified">
-                    EXTERNAL SYNC ({syncStatus.activeProvider.replace('_', ' ').toUpperCase()})
+                    CRICBUZZ REAL-TIME ({syncStatus.activeProvider.replace('_', ' ').toUpperCase()})
                   </Badge>
                 )}
                 <Badge variant="secondary">Every Ball. Every Insight. Every Fan.</Badge>
               </div>
 
               <div className="flex flex-wrap items-center gap-5">
-                <h1 className="font-score text-[15vw] sm:text-[7.5rem] lg:text-[9rem] font-extrabold uppercase leading-[0.86] tracking-tight gradient-shine">
-                  Krikbuzz
+                <h1>
+                  <KrikbuzzLogo variant="hero" silentMode={silentMode} />
                 </h1>
                 <div className="css-ball-3d hidden sm:block h-24 w-24 shrink-0" aria-hidden="true" />
               </div>
@@ -210,7 +200,7 @@ export function HomePage() {
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Button asChild size="lg">
-                  <Link to="/match/demo">
+                  <Link to={featuredId ? `/match/${featuredId}` : '/match'}>
                     <Activity className="h-4 w-4" />
                     Enter Live Match Centre
                   </Link>
@@ -278,7 +268,9 @@ export function HomePage() {
                   <Link to={`/match/${orbitMatches[0].id}`}>
                     <TiltGlassCard className="p-3.5 text-left">
                       <div className="flex items-center justify-between text-[10px]">
-                        <span className="rounded-full bg-[#e5182f] px-2 py-0.5 font-bold text-white">LIVE</span>
+                        <span className={`rounded-full px-2 py-0.5 font-bold text-white ${orbitMatches[0].status === 'LIVE' ? 'bg-[#e5182f]' : orbitMatches[0].status === 'COMPLETED' ? 'bg-emerald-600' : 'bg-amber-600'}`}>
+                          {orbitMatches[0].status}
+                        </span>
                         <span className="font-mono text-[#7de2ff]">#{orbitMatches[0].lastSeq}</span>
                       </div>
                       <div className="mt-1.5 flex items-center gap-2">
@@ -304,7 +296,9 @@ export function HomePage() {
                   <Link to={`/match/${orbitMatches[1].id}`}>
                     <TiltGlassCard className="p-3.5 text-left">
                       <div className="flex items-center justify-between text-[10px]">
-                        <span className="rounded-full bg-[#e5182f] px-2 py-0.5 font-bold text-white">LIVE</span>
+                        <span className={`rounded-full px-2 py-0.5 font-bold text-white ${orbitMatches[1].status === 'LIVE' ? 'bg-[#e5182f]' : orbitMatches[1].status === 'COMPLETED' ? 'bg-emerald-600' : 'bg-amber-600'}`}>
+                          {orbitMatches[1].status}
+                        </span>
                         <span className="font-mono text-[#B8F55B]">#{orbitMatches[1].lastSeq}</span>
                       </div>
                       <div className="mt-1.5 flex items-center gap-2">
@@ -330,7 +324,9 @@ export function HomePage() {
                   <Link to={`/match/${orbitMatches[2].id}`}>
                     <TiltGlassCard className="p-3.5 text-center">
                       <div className="flex items-center justify-between text-[10px]">
-                        <span className="rounded-full bg-[#e5182f] px-2 py-0.5 font-bold text-white">LIVE</span>
+                        <span className={`rounded-full px-2 py-0.5 font-bold text-white ${orbitMatches[2].status === 'LIVE' ? 'bg-[#e5182f]' : orbitMatches[2].status === 'COMPLETED' ? 'bg-emerald-600' : 'bg-amber-600'}`}>
+                          {orbitMatches[2].status}
+                        </span>
                         <span className="font-semibold text-[#F5F7FA]">{orbitMatches[2].teamAShort} vs {orbitMatches[2].teamBShort}</span>
                         <span className="font-mono text-[#FFB547]">#{orbitMatches[2].lastSeq}</span>
                       </div>
@@ -362,19 +358,20 @@ export function HomePage() {
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-[#7de2ff]">
-              International • T20 Leagues (IPL) • Domestic
+              International • T20 Leagues • Domestic • Women &amp; WPL
             </p>
             <h2 className="font-score text-5xl sm:text-7xl font-extrabold uppercase tracking-tight gradient-shine">
               Matches
             </h2>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {[
-              { id: 'ALL' as const, label: 'All Matches' },
+              { id: 'ALL' as const, label: 'All Cricket' },
               { id: 'INTERNATIONAL' as const, label: 'International' },
-              { id: 'LEAGUE' as const, label: 'Leagues (IPL)' },
+              { id: 'LEAGUE' as const, label: 'Leagues (BBL / IPL)' },
               { id: 'DOMESTIC' as const, label: 'Domestic' },
+              { id: 'WOMEN' as const, label: 'Women & WPL' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -389,6 +386,12 @@ export function HomePage() {
                 {tab.label}
               </button>
             ))}
+            <Link
+              to="/matches"
+              className="rounded-full border border-[#7de2ff]/40 bg-[#7de2ff]/10 px-4 py-1.5 text-xs font-bold text-[#7de2ff] hover:bg-[#7de2ff]/20 transition"
+            >
+              All Schedules &amp; Series →
+            </Link>
           </div>
         </div>
 
@@ -406,10 +409,11 @@ export function HomePage() {
                       <Globe className="h-4 w-4" /> Live International Matches (National Emblems)
                     </div>
                     <div className="grid gap-5 sm:grid-cols-2">
-                      {liveInternationalMatches.map((m) => {
+                      {liveInternationalMatches.map((m, idx) => {
                         const inn = m.inningsSummary[m.inningsSummary.length - 1];
+                        const isLead = idx === 0;
                         return (
-                          <Link key={m.id} to={`/match/${m.id}`} className={m.id === 'demo' ? 'sm:col-span-2 block' : 'block'}>
+                          <Link key={m.id} to={`/match/${m.id}`} className={isLead ? 'sm:col-span-2 block' : 'block'}>
                             <TiltGlassCard className="p-6 text-center">
                               <div className="flex items-center justify-between gap-2 mb-3">
                                 <div className="flex items-center gap-1.5">
@@ -417,7 +421,7 @@ export function HomePage() {
                                     {m.status}
                                   </span>
                                   <span className="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#B8F55B]">
-                                    {m.id === 'demo' ? 'DEMO 3s SIM' : 'LIVE SYNC'}
+                                    {m.id === 'demo' ? 'DEMO 3s SIM' : 'CRICBUZZ LIVE'}
                                   </span>
                                 </div>
                                 <span className="font-mono text-xs text-[#7de2ff]">{m.series}</span>
@@ -432,9 +436,9 @@ export function HomePage() {
                                 teamBName={m.teamBName}
                                 teamBShort={m.teamBShort}
                                 teamBLogo={m.teamBLogo}
-                                compact={m.id !== 'demo'}
+                                compact={!isLead}
                               />
-                              <div className={`pop-z-45 my-3 font-score font-extrabold tracking-tight text-[#ffe27a] tabular-nums leading-none ${m.id === 'demo' ? 'text-7xl sm:text-8xl' : 'text-5xl'}`}>
+                              <div className={`pop-z-45 my-3 font-score font-extrabold tracking-tight text-[#ffe27a] tabular-nums leading-none ${isLead ? 'text-7xl sm:text-8xl' : 'text-5xl'}`}>
                                 {inn ? (
                                   <>
                                     <NumberTicker value={inn.runs} />
@@ -448,10 +452,10 @@ export function HomePage() {
                                 {inn
                                   ? inn.overs !== '0.0'
                                     ? `${inn.overs} overs • CRR ${inn.runRate}`
-                                    : `${m.venue} • External Live Score`
+                                    : `${m.venue} • Cricbuzz Live`
                                   : m.venue}
                               </p>
-                              {m.id === 'demo' && demoRecent.length > 0 && (
+                              {isLead && m.id === featuredId && demoRecent.length > 0 && (
                                 <div className="mt-4 flex flex-wrap justify-center gap-2">
                                   {demoRecent.slice(0, 6).map((b) => (
                                     <span key={b.seq} className={`animate-chip-pop flex h-8 w-8 items-center justify-center rounded-full border font-mono text-xs ${chipClass(b)}`}>
@@ -471,7 +475,7 @@ export function HomePage() {
                 {(selectedCategory === 'ALL' || selectedCategory === 'LEAGUE') && liveLeagueMatches.length > 0 && (
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-[#FFB547]">
-                      <Trophy className="h-4 w-4" /> Live T20 Leagues — IPL Franchise Matches
+                      <Trophy className="h-4 w-4" /> Live T20 Leagues (BBL / IPL / SA20 / ILT20)
                     </div>
                     <div className="grid gap-5 sm:grid-cols-2">
                       {liveLeagueMatches.map((m) => {
@@ -517,7 +521,7 @@ export function HomePage() {
                 {(selectedCategory === 'ALL' || selectedCategory === 'DOMESTIC') && liveDomesticMatches.length > 0 && (
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-emerald-300">
-                      <Sparkles className="h-4 w-4" /> Live Domestic Cricket — Ranji Trophy
+                      <Sparkles className="h-4 w-4" /> Live Domestic Cricket
                     </div>
                     <div className="grid gap-5 sm:grid-cols-2">
                       {liveDomesticMatches.map((m) => {
@@ -556,10 +560,63 @@ export function HomePage() {
                   </div>
                 )}
 
+                {(selectedCategory === 'ALL' || selectedCategory === 'WOMEN') && liveWomenMatches.length > 0 && (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-pink-300">
+                      <Sparkles className="h-4 w-4" /> Live Women&apos;s Cricket &amp; WPL
+                    </div>
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      {liveWomenMatches.map((m) => {
+                        const inn = m.inningsSummary[m.inningsSummary.length - 1];
+                        return (
+                          <Link key={m.id} to={`/match/${m.id}`} className="block">
+                            <TiltGlassCard className="p-5 text-center">
+                              <div className="flex items-center justify-between gap-2 mb-3">
+                                <span className="rounded-full bg-[#e5182f] px-3 py-0.5 text-[11px] font-bold uppercase text-white">
+                                  {m.status}
+                                </span>
+                                <span className="font-mono text-xs text-pink-300">{m.series}</span>
+                              </div>
+                              <MatchIdentityHeader
+                                category={m.category}
+                                leagueBadge={m.leagueBadge}
+                                teamAName={m.teamAName}
+                                teamAShort={m.teamAShort}
+                                teamALogo={m.teamALogo}
+                                teamBName={m.teamBName}
+                                teamBShort={m.teamBShort}
+                                teamBLogo={m.teamBLogo}
+                                compact
+                              />
+                              <div className="pop-z-45 my-3 font-score text-5xl font-extrabold text-[#ffe27a] tabular-nums leading-none">
+                                {inn ? `${inn.runs}/${inn.wickets}` : '0/0'}
+                              </div>
+                              <p className="font-mono text-xs text-[#94A3B8]">
+                                {inn ? `${inn.overs} ov • CRR ${inn.runRate}` : m.venue}
+                              </p>
+                            </TiltGlassCard>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {liveMatches.length === 0 && (
+                  <div className="rounded-2xl border border-white/10 bg-[#111821]/75 p-5 text-sm text-[#94A3B8]">
+                    No match is currently in play. Showing the <strong className="text-[#F5F7FA]">next scheduled matches</strong> below — check the Matches page for all completed results and full schedules.
+                  </div>
+                )}
+
                 {upcomingMatches.length > 0 && (
                   <div className="space-y-4 border-t border-white/10 pt-6">
-                    <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-[#FFB547]">
-                      Upcoming Fixtures (Scheduled)
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-sm font-bold uppercase tracking-wider text-[#FFB547]">
+                        Next Matches (Upcoming)
+                      </div>
+                      <Link to="/matches" className="text-xs font-semibold text-[#7de2ff] hover:underline">
+                        View All Upcoming &amp; Completed Matches →
+                      </Link>
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
                       {upcomingMatches.map((m) => (
@@ -569,7 +626,7 @@ export function HomePage() {
                               <span className="rounded-full bg-[#FFB547]/20 px-3 py-0.5 text-[11px] font-bold uppercase text-[#FFB547]">
                                 UPCOMING
                               </span>
-                              <span className="font-mono text-xs text-[#94A3B8]">{m.series}</span>
+                              <span className="font-mono text-xs text-[#94A3B8] truncate">{m.series}</span>
                             </div>
                             <MatchIdentityHeader
                               category={m.category}
@@ -592,49 +649,14 @@ export function HomePage() {
                   </div>
                 )}
 
-                {completedMatches.length > 0 && (
-                  <div className="space-y-4 border-t border-white/10 pt-6">
-                    <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-emerald-300">
-                      Recently Completed Results (Past Match Archive)
-                    </div>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      {completedMatches.map((m) => {
-                        const inn1 = m.inningsSummary[0];
-                        const inn2 = m.inningsSummary[1];
-                        return (
-                          <Link key={m.id} to={`/match/${m.id}`} className="sm:col-span-2 block">
-                            <TiltGlassCard className="p-5 text-center">
-                              <div className="mb-3 flex items-center justify-between gap-2">
-                                <span className="rounded-full bg-emerald-500/20 px-3 py-0.5 text-[11px] font-bold uppercase text-emerald-300">
-                                  COMPLETED • RESULT
-                                </span>
-                                <span className="font-mono text-xs text-[#FFB547]">{m.series}</span>
-                              </div>
-                              <MatchIdentityHeader
-                                category={m.category}
-                                leagueBadge={m.leagueBadge}
-                                teamAName={m.teamAName}
-                                teamAShort={m.teamAShort}
-                                teamALogo={m.teamALogo}
-                                teamBName={m.teamBName}
-                                teamBShort={m.teamBShort}
-                                teamBLogo={m.teamBLogo}
-                                compact
-                              />
-                              <div className="mt-3 flex flex-wrap items-center justify-center gap-4 font-score text-2xl font-bold text-white tabular-nums">
-                                {inn1 && <span>{m.teamAShort}: {inn1.runs}/{inn1.wickets} ({inn1.overs})</span>}
-                                {inn2 && <span>{m.teamBShort}: {inn2.runs}/{inn2.wickets} ({inn2.overs})</span>}
-                              </div>
-                              <p className="mt-2 font-mono text-xs font-semibold text-emerald-300">
-                                {m.resultSummary}
-                              </p>
-                            </TiltGlassCard>
-                          </Link>
-                        );
-                      })}
-                    </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#111821]/80 px-5 py-4">
+                  <div className="text-xs text-[#94A3B8]">
+                    Home shows only <strong className="text-[#F5F7FA]">playing</strong> and <strong className="text-[#F5F7FA]">next</strong> matches. All completed results, full schedules, Women &amp; WPL, and series points tables are in the Matches page.
                   </div>
-                )}
+                  <Button asChild size="sm" variant="secondary">
+                    <Link to="/matches">Open All Matches &amp; Series →</Link>
+                  </Button>
+                </div>
               </>
             )}
           </div>
@@ -666,8 +688,8 @@ export function HomePage() {
               Scorecard
             </h2>
           </div>
-          <Link to="/match/demo" className="text-sm font-semibold text-[#7de2ff] hover:underline">
-            Full 2-Innings Scorecard →
+          <Link to={featuredId ? `/match/${featuredId}` : '/match'} className="text-sm font-semibold text-[#7de2ff] hover:underline">
+            Full Match Scorecard →
           </Link>
         </div>
 
@@ -767,9 +789,9 @@ export function HomePage() {
         <StarDuoSpotlight batters={demoScore?.batters ?? []} />
       </motion.section>
 
-      {/* SECTION 4: POINTS TABLE & TOP PREDICTORS */}
+      {/* SECTION 4: PREDICTOR ARENA & SERIES POINTS TABLES LINK (Main page keeps NO mixed Points Table!) */}
       <motion.section
-        id="Points"
+        id="Predictors"
         initial={silentMode ? false : { opacity: 0, y: 50 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.1 }}
@@ -779,59 +801,48 @@ export function HomePage() {
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-[#FFB547]">
-              Series Standings & Predictor Arena
+              Predictor Arena &amp; Fan Stadium
             </p>
             <h2 className="font-score text-5xl sm:text-7xl font-extrabold uppercase tracking-tight gradient-shine">
-              Points
+              Predictors
             </h2>
           </div>
-          <Link to="/predictor" className="text-sm font-semibold text-[#FFB547] hover:underline">
-            Play Over Predictor →
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link to="/matches" className="text-sm font-semibold text-[#7de2ff] hover:underline">
+              League &amp; World Cup Points Tables →
+            </Link>
+            <Link to="/predictor" className="text-sm font-semibold text-[#FFB547] hover:underline">
+              Play Over Predictor →
+            </Link>
+          </div>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
-          <TiltGlassCard className="p-6">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-[#7de2ff]">Tournament Points Table</h3>
-              <span className="rounded-full border border-[#B8F55B]/30 bg-[#B8F55B]/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#B8F55B]">
-                DB COMPUTED
-              </span>
+          <TiltGlassCard className="p-6 flex flex-col justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-lg font-bold text-[#7de2ff]">
+                  Separate Points Tables per League &amp; World Cup
+                </h3>
+                <Badge variant="amber">NO BILATERAL TABLES</Badge>
+              </div>
+              <p className="text-sm text-[#94A3B8]">
+                Every league (BBL, IPL, WPL, SA20, ILT20) and ICC World Cup / multi-team tournament has its own official Cricbuzz points table inside its dedicated Series page. Bilateral tours (like India vs Sri Lanka) show all Completed, Live, and Upcoming matches on one tour page without a points table.
+              </p>
             </div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="text-[#7de2ff]">Team</TableHead>
-                  <TableHead className="text-right text-[#7de2ff]">Played</TableHead>
-                  <TableHead className="text-right text-[#7de2ff]">Won</TableHead>
-                  <TableHead className="text-right text-[#7de2ff]">NRR</TableHead>
-                  <TableHead className="text-right text-[#7de2ff]">Points</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {standings.slice(0, 6).map((row) => (
-                  <TableRow key={`${row.category}:${row.short}`}>
-                    <TableCell className="font-semibold text-white">
-                      <span>{row.team}</span>
-                      <span className="ml-2 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-[#94A3B8]">
-                        {row.category === 'LEAGUE' ? 'IPL' : row.category === 'DOMESTIC' ? 'RANJI' : 'INTL'}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">{row.played}</TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">{row.won}</TableCell>
-                    <TableCell className="text-right font-mono text-[#94A3B8] tabular-nums">{row.nrr}</TableCell>
-                    <TableCell className="text-right font-mono font-bold text-[#ffe27a] tabular-nums">{row.pts}</TableCell>
-                  </TableRow>
-                ))}
-                {standings.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center font-mono text-xs text-[#94A3B8]">
-                      Computing verified standings from PostgreSQL match records...
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm">
+                <Link to="/matches">
+                  <Trophy className="h-3.5 w-3.5" /> Browse All Series &amp; Tables
+                </Link>
+              </Button>
+              <Button asChild size="sm" variant="secondary">
+                <Link to="/series/11913">IND vs SL Tour Page</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link to="/series/12731">BBL Points Table</Link>
+              </Button>
+            </div>
           </TiltGlassCard>
 
           <TiltGlassCard className="p-6 space-y-3">

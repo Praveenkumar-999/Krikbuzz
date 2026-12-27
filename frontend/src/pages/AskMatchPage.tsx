@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Database, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import { apiRequest } from '@/services/api';
+import { useActiveMatch } from '@/hooks/useActiveMatch';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import type { MatchListItem } from '@/types/cricket';
 
 interface QAItem {
   id: string;
@@ -29,16 +28,11 @@ const SUGGESTED_QUESTIONS = [
 ];
 
 export function AskMatchPage() {
-  const [matchId, setMatchId] = useState('demo');
+  const [selectedId, setSelectedId] = useState<string>('');
+  const { matches: selectableMatches, matchId } = useActiveMatch(selectedId || undefined);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<QAItem[]>([]);
-
-  const { data: matchesData } = useQuery({
-    queryKey: ['matches'],
-    queryFn: () => apiRequest<{ matches: MatchListItem[] }>('/api/matches'),
-  });
-  const selectableMatches = matchesData?.matches ?? [];
 
   const ask = async (questionText: string) => {
     const q = questionText.trim();
@@ -103,18 +97,14 @@ export function AskMatchPage() {
         <select
           aria-label="Select match context"
           value={matchId}
-          onChange={(e) => setMatchId(e.target.value)}
+          onChange={(e) => setSelectedId(e.target.value)}
           className="h-10 rounded-full border border-white/15 bg-[#151F29] px-4 text-sm text-[#F5F7FA]"
         >
-          {selectableMatches.length === 0 ? (
-            <option value="demo">India vs Sri Lanka (LIVE)</option>
-          ) : (
-            selectableMatches.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.title} ({m.status})
-              </option>
-            ))
-          )}
+          {selectableMatches.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.title} ({m.status})
+            </option>
+          ))}
         </select>
       </div>
 

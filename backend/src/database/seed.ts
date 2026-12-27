@@ -1,8 +1,25 @@
 import bcrypt from 'bcryptjs';
 import { getPrisma } from './prisma.js';
+import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { getSquad } from '../modules/matches/squads.js';
 import { buildTemplateCommentary } from '../modules/ai/commentary.service.js';
+
+const LEGACY_SYNTHETIC_MATCH_IDS = [
+  'demo',
+  'ind-aus-t20',
+  'aus-nz-3rd-test-2026',
+  'sa-eng-2nd-test-2026',
+  'bbl-sixers-heat-2026',
+  'bbl-scorchers-stars-2026',
+  'ind-sl-2nd-t20i-2026',
+  'live-rcb-mi',
+  'live-csk-kkr',
+  'live-aus-eng',
+  'live-dom-mum-kar',
+  'mi-csk-clasico',
+  'eng-sa-odi',
+];
 
 interface SeedBallSpec {
   runs: number;
@@ -41,8 +58,9 @@ const DEMO_SEED_BALLS: SeedBallSpec[] = [
   { runs: 2, extras: 0, extraType: null, wicket: false, dismissalType: null, shotRegion: 'cover' },
 ];
 
-export async function seedDatabase(): Promise<void> {
+export async function seedDatabase(options?: { forceDemo?: boolean }): Promise<void> {
   const prisma = getPrisma();
+  const shouldSeedDemo = Boolean(options?.forceDemo || env.demoMatchEnabled);
 
   // 1. Ensure Admin & Demo Fan users exist
   const adminEmail = 'admin@krikbuzz.live';
@@ -83,6 +101,19 @@ export async function seedDatabase(): Promise<void> {
       });
     }
     fanIds.push(user.id);
+  }
+
+  // If running in real Cricbuzz sync mode (DEMO_MATCH_ENABLED=false), purge all demo/synthetic fixtures
+  if (!shouldSeedDemo) {
+    const deleted = await prisma.match.deleteMany({
+      where: {
+        OR: [{ source: 'seed' }, { id: { in: LEGACY_SYNTHETIC_MATCH_IDS } }],
+      },
+    });
+    logger.info('Live Cricbuzz sync mode active: demo/seeded fixtures removed', {
+      removedCount: deleted.count,
+    });
+    return;
   }
 
   // 2. Ensure always-live 'demo' match exists (resume safely if already persisted)

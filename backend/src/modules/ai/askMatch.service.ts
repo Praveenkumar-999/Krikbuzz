@@ -1,6 +1,7 @@
 import { getPrisma } from '../../database/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
-import { computeInningsScorecard, computeWhatChanged, formatBallBadge } from '../matches/cricketEngine.js';
+import { buildScorecardsForMatch, computeWhatChanged, formatBallBadge } from '../matches/cricketEngine.js';
+import { hydrateCricbuzzMatchIfNeeded } from '../sync/realFeedSync.service.js';
 import { generateWithAI } from './aiProvider.js';
 
 export const REFUSAL_MESSAGE = "I don't have enough verified match data to answer that accurately.";
@@ -69,7 +70,7 @@ function classifyQuestion(question: string, playerNames: string[]): { tool: AskT
     }
   }
 
-  if (/top\s*scorer|most\s*runs|leading\s*scorer|highest\s*runs|who\s*scored\s*most|ఎవరు\s*ఎక్కువ\s*పరుగులు|सबसे\s*ज्यादा\s*रन/i.test(q)) {
+  if (/top\s*scorer|most\s*runs|leading\s*scorer|highest\s*runs|highest\s*score|who\s*scored\s*most|ఎవరు\s*ఎక్కువ\s*పరుగులు|सबसे\s*ज्यादा\s*रन/i.test(q)) {
     return { tool: 'top_scorer' };
   }
   if (/strike\s*rate|fastest\s*scorer|highest\s*sr|best\s*sr/i.test(q)) {
@@ -98,6 +99,9 @@ function classifyQuestion(question: string, playerNames: string[]): { tool: AskT
   if (/recent\s*deliver|last\s*ball|recent\s*balls|what\s*just\s*happened|next\s*over\s*bowler|பந்து\s*வீசுவார்/i.test(q)) {
     return { tool: 'recent_deliveries' };
   }
+  if (/who\s*won|winner|result|match\s*result|last\s*match|won\s*by|how\s*did.*end/i.test(q)) {
+    return { tool: 'match_summary' };
+  }
   if (/score|runs|overs|current\s*match|status|summary|recap|entha|cheppu|kitna|स्कोर|స్కోర్|పరుగులు|रन|ரன்கள்|ರನ್/i.test(q)) {
     return { tool: 'team_score' };
   }
@@ -112,9 +116,14 @@ export async function askMatchQuestion(matchId: string, question: string): Promi
   }
 
   const prisma = getPrisma();
-  const match = await prisma.match.findUnique({ where: { id: matchId } });
+  let match = await prisma.match.findUnique({ where: { id: matchId } });
   if (!match) {
     throw new AppError(404, 'Match not found', 'MATCH_NOT_FOUND');
+  }
+
+  if (match.id.startsWith('live-cricbuzz-') && !match.externalScorecard && match.status !== 'UPCOMING') {
+    await hydrateCricbuzzMatchIfNeeded(match.id);
+    match = (await prisma.match.findUnique({ where: { id: matchId } })) ?? match;
   }
 
   if (match.status === 'UPCOMING') {
@@ -141,21 +150,7 @@ export async function askMatchQuestion(matchId: string, question: string): Promi
     orderBy: { seq: 'asc' },
   });
 
-  const scorecards = inningsRows.map((inn) =>
-    computeInningsScorecard(
-      balls.filter((b) => b.innings === inn.inningsNumber),
-      inn.inningsNumber,
-      inn.battingTeam,
-      inn.bowlingTeam,
-      {
-        runs: inn.runs,
-        wickets: inn.wickets,
-        legalBalls: inn.legalBalls,
-        fours: inn.fours,
-        sixes: inn.sixes,
-      }
-    )
-  );
+  const scorecards = buildScorecardsForMatch(match.externalScorecard, inningsRows, balls);
 
   if (inningsRows.length === 0 || (balls.length === 0 && scorecards.every((c) => c.runs === 0 && c.wickets === 0))) {
     return {
@@ -265,6 +260,9 @@ export async function askMatchQuestion(matchId: string, question: string): Promi
     case 'over_by_over': {
       const count = intent.oversCount ?? 3;
       const lastOvers = activeCard.overSummaries.slice(-count);
+      if (lastOvers.length === 0) {
+        return { answer: REFUSAL_MESSAGE, toolUsed: 'unanswerable', grounded: true, verifiedData: {}, provider: 'db_grounded' };
+      }
       const runsInSpan = lastOvers.reduce((s, o) => s + o.runs, 0);
       const wicketsInSpan = lastOvers.reduce((s, o) => s + o.wickets, 0);
       verifiedData = { overs: lastOvers, runsInSpan, wicketsInSpan };
@@ -331,6 +329,9 @@ export async function askMatchQuestion(matchId: string, question: string): Promi
 
     case 'recent_deliveries': {
       const latest = activeCard.recentBalls.slice(0, 6);
+      if (latest.length === 0) {
+        return { answer: REFUSAL_MESSAGE, toolUsed: 'unanswerable', grounded: true, verifiedData: {}, provider: 'db_grounded' };
+      }
       const innState = inningsRows[inningsRows.length - 1];
       verifiedData = { recentBalls: latest, currentBowler: innState.currentBowler };
       const seqStr = latest
@@ -360,9 +361,11 @@ export async function askMatchQuestion(matchId: string, question: string): Promi
         nonStriker: nonStriker ?? { name: innState.nonStrikerName, runs: 0, balls: 0 },
         currentBowler: innState.currentBowler,
       };
-      deterministicAnswer = `${activeCard.battingTeam} is ${activeCard.runs}/${activeCard.wickets} after ${activeCard.overs} overs (CRR ${activeCard.runRate})${
-        match.target ? `, chasing ${match.target}` : ''
-      }. At the crease: ${innState.strikerName} (${striker?.runs ?? 0}* off ${striker?.balls ?? 0}) & ${innState.nonStrikerName} (${nonStriker?.runs ?? 0}* off ${nonStriker?.balls ?? 0}).`;
+      deterministicAnswer = match.status === 'COMPLETED' && match.resultSummary
+        ? `${match.title} — Result: ${match.resultSummary}. ${activeCard.battingTeam} finished at ${activeCard.runs}/${activeCard.wickets} (${activeCard.overs} overs).`
+        : `${activeCard.battingTeam} is ${activeCard.runs}/${activeCard.wickets} after ${activeCard.overs} overs (CRR ${activeCard.runRate})${
+            match.target ? `, chasing ${match.target}` : ''
+          }. At the crease: ${innState.strikerName} (${striker?.runs ?? 0}* off ${striker?.balls ?? 0}) & ${innState.nonStrikerName} (${nonStriker?.runs ?? 0}* off ${nonStriker?.balls ?? 0}).`;
       break;
     }
   }

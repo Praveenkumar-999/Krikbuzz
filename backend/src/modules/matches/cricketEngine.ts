@@ -1,4 +1,4 @@
-import type { Ball } from '@prisma/client';
+import type { Ball, Innings } from '@prisma/client';
 
 export interface BatterStats {
   name: string;
@@ -11,6 +11,7 @@ export interface BatterStats {
   dismissalType: string | null;
   dismissedBy: string | null;
   dotBalls: number;
+  outDesc?: string;
 }
 
 export interface BowlerStats {
@@ -20,6 +21,7 @@ export interface BowlerStats {
   runsConceded: number;
   wickets: number;
   economy: number;
+  maidens?: number;
   wides: number;
   noBalls: number;
   dotBalls: number;
@@ -454,4 +456,94 @@ export function scorePredictionBucket(
     return { points: 3, outcome: 'ADJACENT', actualBucket };
   }
   return { points: 0, outcome: 'MISS', actualBucket };
+}
+
+export interface ExternalInningsScorecard {
+  inningsNumber: number;
+  battingTeam: string;
+  battingShort?: string;
+  runs: number;
+  wickets: number;
+  overs: number;
+  legalBalls: number;
+  runRate: number;
+  extras: {
+    total: number;
+    wides: number;
+    noBalls: number;
+    byes: number;
+    legByes: number;
+    penalty?: number;
+  };
+  fours: number;
+  sixes: number;
+  batters: BatterStats[];
+  bowlers: BowlerStats[];
+  partnerships: PartnershipStat[];
+  fow?: Array<{ batsmanName: string; over: number; runs: number; ballNbr: number }>;
+}
+
+export function buildScorecardsForMatch(
+  externalScorecardRaw: unknown,
+  inningsRows: Innings[],
+  balls: Ball[]
+): InningsScorecard[] {
+  const extList = Array.isArray(externalScorecardRaw)
+    ? (externalScorecardRaw as ExternalInningsScorecard[])
+    : [];
+
+  return inningsRows.map((inn) => {
+    const ballsForInnings = balls.filter((b) => b.innings === inn.inningsNumber);
+    const base = computeInningsScorecard(
+      ballsForInnings,
+      inn.inningsNumber,
+      inn.battingTeam,
+      inn.bowlingTeam,
+      {
+        runs: inn.runs,
+        wickets: inn.wickets,
+        legalBalls: inn.legalBalls,
+        fours: inn.fours,
+        sixes: inn.sixes,
+      }
+    );
+
+    const ext = extList.find((e) => e.inningsNumber === inn.inningsNumber);
+    if (!ext) {
+      return base;
+    }
+
+    const fours = ext.fours ?? base.fours;
+    const sixes = ext.sixes ?? base.sixes;
+    const runs = ext.runs ?? base.runs;
+    const wickets = ext.wickets ?? base.wickets;
+    const legalBalls = ext.legalBalls || base.legalBalls;
+    const partnerships = ext.partnerships?.length ? ext.partnerships : base.partnerships;
+
+    return {
+      ...base,
+      runs,
+      wickets,
+      legalBalls,
+      overs: formatOvers(legalBalls),
+      oversFloat: oversToFloat(legalBalls),
+      runRate: ext.runRate || base.runRate,
+      extras: {
+        total: ext.extras?.total ?? base.extras.total,
+        wides: ext.extras?.wides ?? base.extras.wides,
+        noBalls: ext.extras?.noBalls ?? base.extras.noBalls,
+        byes: ext.extras?.byes ?? base.extras.byes,
+        legByes: ext.extras?.legByes ?? base.extras.legByes,
+      },
+      fours,
+      sixes,
+      boundaryRuns: fours * 4 + sixes * 6,
+      batters: ext.batters?.length ? ext.batters : base.batters,
+      bowlers: ext.bowlers?.length ? ext.bowlers : base.bowlers,
+      partnerships,
+      currentPartnership:
+        partnerships.find((p) => p.isActive) ??
+        (partnerships.length > 0 ? partnerships[partnerships.length - 1] : base.currentPartnership),
+    };
+  });
 }

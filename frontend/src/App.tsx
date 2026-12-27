@@ -10,8 +10,12 @@ import { StadiumBackdrop } from '@/components/StadiumBackdrop';
 import { PlayerBioModal } from '@/components/PlayerBioModal';
 import { ScrollBallNavigator } from '@/components/ScrollBallNavigator';
 import { CricketCursorFX } from '@/components/CricketCursorFX';
+import { GlobalBackButton } from '@/components/GlobalBackButton';
 import { HomePage } from '@/pages/HomePage';
 import { MatchCentrePage } from '@/pages/MatchCentrePage';
+import { MatchesHubPage } from '@/pages/MatchesHubPage';
+import { SeriesPage } from '@/pages/SeriesPage';
+import { RecordsPage } from '@/pages/RecordsPage';
 import { IntelligencePage } from '@/pages/IntelligencePage';
 import { AskMatchPage } from '@/pages/AskMatchPage';
 import { PredictorPage } from '@/pages/PredictorPage';
@@ -44,9 +48,18 @@ function AppShell() {
         <ScrollBallNavigator />
         <CricketCursorFX />
         <Navbar />
+        <GlobalBackButton />
         <main>
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/matches" element={<MatchesHubPage />} />
+            <Route path="/records" element={<RecordsPage />} />
+            <Route path="/series/:seriesId" element={<SeriesPage />} />
+            <Route path="/series/:seriesId/live" element={<SeriesPage initialTab="live" />} />
+            <Route path="/series/:seriesId/results" element={<SeriesPage initialTab="completed" />} />
+            <Route path="/series/:seriesId/upcoming" element={<SeriesPage initialTab="upcoming" />} />
+            <Route path="/series/:seriesId/points-table" element={<SeriesPage initialTab="points" />} />
+            <Route path="/match" element={<MatchCentrePage />} />
             <Route path="/match/:id" element={<MatchCentrePage />} />
             <Route path="/intelligence" element={<IntelligencePage />} />
             <Route path="/ask" element={<AskMatchPage />} />

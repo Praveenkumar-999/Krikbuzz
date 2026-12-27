@@ -1,4 +1,4 @@
-﻿-- CreateSchema
+-- CreateSchema
 CREATE SCHEMA IF NOT EXISTS "public";
 
 -- CreateEnum
@@ -32,6 +32,7 @@ CREATE TABLE "Match" (
     "id" TEXT NOT NULL,
     "title" TEXT NOT NULL,
     "series" TEXT NOT NULL,
+    "seriesId" INTEGER,
     "format" TEXT NOT NULL DEFAULT 'T20',
     "category" TEXT NOT NULL DEFAULT 'INTERNATIONAL',
     "leagueBadge" TEXT NOT NULL DEFAULT 'INTL',
@@ -55,6 +56,8 @@ CREATE TABLE "Match" (
     "completedAt" TIMESTAMP(3),
     "simulatorPaused" BOOLEAN NOT NULL DEFAULT false,
     "cycleNumber" INTEGER NOT NULL DEFAULT 1,
+    "source" TEXT NOT NULL DEFAULT 'seed',
+    "externalScorecard" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -115,6 +118,7 @@ CREATE TABLE "Ball" (
     "dismissedPlayer" TEXT,
     "commentary" TEXT NOT NULL,
     "shotRegion" TEXT,
+    "speedKmh" DOUBLE PRECISION,
     "timestamp" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Ball_pkey" PRIMARY KEY ("id")

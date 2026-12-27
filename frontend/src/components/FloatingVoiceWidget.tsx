@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Mic, MicOff, RotateCcw, Send, Square, Volume2, X } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { useVoiceAssistant } from '@/hooks/useVoiceAssistant';
+import { useActiveMatch } from '@/hooks/useActiveMatch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { VoiceLang } from '@/types/cricket';
@@ -23,6 +24,7 @@ export function FloatingVoiceWidget() {
   const [open, setOpen] = useState(false);
   const [textInput, setTextInput] = useState('');
 
+  const { matchId } = useActiveMatch();
   const {
     listening,
     speaking,
@@ -35,7 +37,7 @@ export function FloatingVoiceWidget() {
     stopSpeaking,
     repeatAnswer,
     submitVoiceQuery,
-  } = useVoiceAssistant('demo');
+  } = useVoiceAssistant(matchId);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();

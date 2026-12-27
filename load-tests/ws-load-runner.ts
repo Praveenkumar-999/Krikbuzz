@@ -21,7 +21,7 @@ async function runLoadTest() {
 
   await initDatabase({ inMemory: true, pglitePort: 0 });
   await initPubSub();
-  await seedDatabase();
+  await seedDatabase({ forceDemo: true });
 
   const app = createApp();
   const server = http.createServer(app);

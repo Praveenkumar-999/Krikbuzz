@@ -5,6 +5,7 @@ import { CheckCircle2, Clock, Flame, Lock, Trophy } from 'lucide-react';
 import { apiRequest } from '@/services/api';
 import { useApp } from '@/contexts/AppContext';
 import { useMatchSocket } from '@/hooks/useMatchSocket';
+import { useActiveMatch } from '@/hooks/useActiveMatch';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -22,23 +23,26 @@ export function PredictorPage() {
   const { user, setAuthModalOpen, silentMode } = useApp();
   const queryClient = useQueryClient();
   const [submitting, setSubmitting] = useState(false);
+  const { matchId } = useActiveMatch();
 
   const { data: matchData } = useQuery({
-    queryKey: ['match-centre', 'demo'],
-    queryFn: () => apiRequest<MatchCentrePayload>('/api/matches/demo'),
+    queryKey: ['match-centre', matchId],
+    queryFn: () => apiRequest<MatchCentrePayload>(`/api/matches/${matchId}`),
+    enabled: Boolean(matchId),
     refetchInterval: silentMode ? 12000 : 4000,
   });
 
   const { data: lbData } = useQuery({
-    queryKey: ['leaderboard', 'demo', user?.id ?? 'anon'],
+    queryKey: ['leaderboard', matchId, user?.id ?? 'anon'],
     queryFn: () =>
       apiRequest<{ leaderboard: LeaderboardEntry[]; myPredictions: PredictionRecord[] }>(
-        '/api/matches/demo/leaderboard'
+        `/api/matches/${matchId}/leaderboard`
       ),
+    enabled: Boolean(matchId),
     refetchInterval: silentMode ? 12000 : 5000,
   });
 
-  useMatchSocket({ matchId: 'demo', initialSeq: matchData?.match.lastSeq ?? 0, silentMode });
+  useMatchSocket({ matchId, initialSeq: matchData?.match.lastSeq ?? 0, silentMode });
 
   const activeInn = matchData?.activeInningsState;
   const currentInnings = activeInn?.inningsNumber ?? 1;
@@ -59,7 +63,7 @@ export function PredictorPage() {
     }
     setSubmitting(true);
     try {
-      await apiRequest('/api/matches/demo/predictions', {
+      await apiRequest(`/api/matches/${matchId}/predictions`, {
         method: 'POST',
         body: JSON.stringify({
           innings: currentInnings,
@@ -68,7 +72,7 @@ export function PredictorPage() {
         }),
       });
       toast.success(`Prediction locked in for Over ${targetOverIndex + 1}: ${bucket} runs!`);
-      await queryClient.invalidateQueries({ queryKey: ['leaderboard', 'demo'] });
+      await queryClient.invalidateQueries({ queryKey: ['leaderboard', matchId] });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Unable to submit prediction');
     } finally {

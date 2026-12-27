@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { TiltGlassCard } from '@/components/TiltGlassCard';
+import { pickFeaturedMatch } from '@/hooks/useActiveMatch';
 import type { MatchListItem } from '@/types/cricket';
 
 export function MatchdayArcWidget({
@@ -11,7 +12,7 @@ export function MatchdayArcWidget({
   teamASupportPct?: number;
   teamBSupportPct?: number;
 }) {
-  const demo = matches.find((m) => m.id === 'demo') ?? matches[0];
+  const demo = pickFeaturedMatch(matches);
   const inn = demo?.inningsSummary?.[demo.inningsSummary.length - 1];
 
   return (

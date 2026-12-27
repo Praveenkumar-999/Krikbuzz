@@ -18,6 +18,12 @@ async function ensurePgliteSchema(db: PGlite): Promise<void> {
     ) AS exists;`
   );
   if (res.rows[0]?.exists) {
+    await db.exec(`
+      ALTER TABLE "Match" ADD COLUMN IF NOT EXISTS "source" TEXT NOT NULL DEFAULT 'seed';
+      ALTER TABLE "Match" ADD COLUMN IF NOT EXISTS "externalScorecard" JSONB;
+      ALTER TABLE "Match" ADD COLUMN IF NOT EXISTS "seriesId" INTEGER;
+      ALTER TABLE "Ball" ADD COLUMN IF NOT EXISTS "speedKmh" DOUBLE PRECISION;
+    `);
     return;
   }
 

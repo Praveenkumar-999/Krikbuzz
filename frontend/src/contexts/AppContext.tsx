@@ -4,6 +4,7 @@ import { UI_TRANSLATIONS, type UiLanguage } from '@/lib/i18n';
 import type { BatterStats, BowlerStats, User, VoiceLang } from '@/types/cricket';
 
 export type EffectTheme = 'cyber-stadium' | 'aurora-emerald' | 'crimson-fire' | 'solar-gold';
+export type CursorMode = 'ball' | 'bat' | 'native';
 
 export interface SelectedPlayerPayload {
   name: string;
@@ -36,6 +37,8 @@ interface AppContextValue {
   setAuthModalOpen: (v: boolean) => void;
   effectTheme: EffectTheme;
   setEffectTheme: (t: EffectTheme) => void;
+  cursorMode: CursorMode;
+  setCursorMode: (m: CursorMode) => void;
   selectedPlayer: SelectedPlayerPayload | null;
   openPlayerBio: (payload: SelectedPlayerPayload) => void;
   closePlayerBio: () => void;
@@ -57,6 +60,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [effectTheme, setEffectTheme] = useState<EffectTheme>(
     () => (localStorage.getItem('krik_fx_theme') as EffectTheme | null) ?? 'cyber-stadium'
   );
+  const [cursorMode, setCursorModeState] = useState<CursorMode>(() => {
+    const saved = localStorage.getItem('krik_cursor_mode');
+    return saved === 'bat' || saved === 'native' ? saved : 'ball';
+  });
+  const setCursorMode = (m: CursorMode) => {
+    setCursorModeState(m);
+    localStorage.setItem('krik_cursor_mode', m);
+  };
   const [selectedPlayer, setSelectedPlayer] = useState<SelectedPlayerPayload | null>(null);
 
   const refreshUser = async () => {
@@ -136,6 +147,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAuthModalOpen,
         effectTheme,
         setEffectTheme,
+        cursorMode,
+        setCursorMode,
         selectedPlayer,
         openPlayerBio: (payload) => setSelectedPlayer(payload),
         closePlayerBio: () => setSelectedPlayer(null),

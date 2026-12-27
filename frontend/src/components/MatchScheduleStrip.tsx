@@ -63,7 +63,7 @@ export function MatchScheduleStrip({ match }: { match?: MatchListItem }) {
 
       {/* Bottom crisp contrast live score block */}
       <Link
-        to={`/match/${match?.id ?? 'demo'}`}
+        to={match ? `/match/${match.id}` : '/match'}
         className="flex items-center justify-between gap-3 bg-[#F5F7FA] px-5 py-4 text-[#090D12] transition hover:bg-white"
       >
         <div className="flex min-w-[68px] flex-col items-center gap-1">

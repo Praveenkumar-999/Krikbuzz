@@ -30,6 +30,7 @@ export interface BallBroadcastEvent {
   dismissedPlayer: string | null;
   commentary: string;
   shotRegion: string | null;
+  speedKmh?: number | null;
   timestamp: string;
 }
 
@@ -526,6 +527,7 @@ export async function generateNextBall(
       dismissedPlayer: createdBall.dismissedPlayer,
       commentary: createdBall.commentary,
       shotRegion: createdBall.shotRegion,
+      speedKmh: createdBall.speedKmh ?? null,
       timestamp: createdBall.timestamp.toISOString(),
     };
 
@@ -542,7 +544,7 @@ export async function generateNextBall(
 let simulatorTimer: NodeJS.Timeout | null = null;
 
 export function startSimulatorLoop(): void {
-  if (!env.simulatorEnabled || simulatorTimer) return;
+  if (!env.simulatorEnabled || !env.demoMatchEnabled || simulatorTimer) return;
   const intervalMs = Math.max(1000, env.simulatorIntervalMs);
   simulatorTimer = setInterval(() => {
     generateNextBall('demo').catch((err) => {

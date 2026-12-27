@@ -2,9 +2,10 @@ import { getPrisma } from '../../database/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { generateWithAI } from '../ai/aiProvider.js';
 import { generateNextBall } from '../simulator/ballSimulator.js';
+import { hydrateCricbuzzMatchIfNeeded } from '../sync/realFeedSync.service.js';
 import {
+  buildScorecardsForMatch,
   computeCatchupSummary,
-  computeInningsScorecard,
   computeWhatChanged,
   formatBallBadge,
   formatOvers,
@@ -25,12 +26,19 @@ export async function listMatches() {
     },
   });
 
-  // Put 'demo' first always
+  // Put active LIVE matches first, then UPCOMING (soonest first), then COMPLETED (most recent first)
   const sorted = [...matches].sort((a, b) => {
     if (a.id === 'demo') return -1;
     if (b.id === 'demo') return 1;
     const rank: Record<string, number> = { LIVE: 0, INNINGS_BREAK: 1, UPCOMING: 2, COMPLETED: 3 };
-    return (rank[a.status] ?? 4) - (rank[b.status] ?? 4);
+    const rDiff = (rank[a.status] ?? 4) - (rank[b.status] ?? 4);
+    if (rDiff !== 0) return rDiff;
+    if (a.status === 'COMPLETED') {
+      const tA = (a.completedAt ?? a.scheduledAt).getTime();
+      const tB = (b.completedAt ?? b.scheduledAt).getTime();
+      return tB - tA;
+    }
+    return a.scheduledAt.getTime() - b.scheduledAt.getTime();
   });
 
   return sorted.map((m) => {
@@ -40,6 +48,7 @@ export async function listMatches() {
       id: m.id,
       title: m.title,
       series: m.series,
+      seriesId: m.seriesId,
       format: m.format,
       category: m.category,
       leagueBadge: m.leagueBadge,
@@ -79,7 +88,7 @@ export async function listMatches() {
 
 export async function getMatchCentre(matchId: string) {
   const prisma = getPrisma();
-  const match = await prisma.match.findUnique({
+  let match = await prisma.match.findUnique({
     where: { id: matchId },
     include: {
       archives: { orderBy: { completedAt: 'desc' }, take: 3 },
@@ -87,6 +96,18 @@ export async function getMatchCentre(matchId: string) {
   });
   if (!match) {
     throw new AppError(404, 'Match not found', 'MATCH_NOT_FOUND');
+  }
+
+  if (
+    match.id.startsWith('live-cricbuzz-') &&
+    (!match.externalScorecard || match.status === 'LIVE' || match.status === 'INNINGS_BREAK')
+  ) {
+    await hydrateCricbuzzMatchIfNeeded(match.id);
+    match =
+      (await prisma.match.findUnique({
+        where: { id: matchId },
+        include: { archives: { orderBy: { completedAt: 'desc' }, take: 3 } },
+      })) ?? match;
   }
 
   const inningsRows = await prisma.innings.findMany({
@@ -100,21 +121,7 @@ export async function getMatchCentre(matchId: string) {
     orderBy: { seq: 'asc' },
   });
 
-  const scorecards = inningsRows.map((inn) =>
-    computeInningsScorecard(
-      balls.filter((b) => b.innings === inn.inningsNumber),
-      inn.inningsNumber,
-      inn.battingTeam,
-      inn.bowlingTeam,
-      {
-        runs: inn.runs,
-        wickets: inn.wickets,
-        legalBalls: inn.legalBalls,
-        fours: inn.fours,
-        sixes: inn.sixes,
-      }
-    )
-  );
+  const scorecards = buildScorecardsForMatch(match.externalScorecard, inningsRows, balls);
 
   const activeInnRow = inningsRows[inningsRows.length - 1] ?? null;
   const activeScorecard = scorecards[scorecards.length - 1] ?? null;
@@ -124,7 +131,7 @@ export async function getMatchCentre(matchId: string) {
 
   // Catch-up capsule for late joiners
   let capsule = null;
-  if (activeScorecard && activeScorecard.overSummaries.length > 0) {
+  if (activeScorecard && (activeScorecard.overSummaries.length > 0 || activeScorecard.batters.length > 0)) {
     const lastFive = activeScorecard.overSummaries.slice(-5);
     const runs5 = lastFive.reduce((s, o) => s + o.runs, 0);
     const wkts5 = lastFive.reduce((s, o) => s + o.wickets, 0);
@@ -145,13 +152,16 @@ export async function getMatchCentre(matchId: string) {
         oversCount: lastFive.length,
         runs: runs5,
         wickets: wkts5,
-        summary: `Last ${lastFive.length} over${lastFive.length === 1 ? '' : 's'}: ${runs5} runs, ${wkts5} wicket${wkts5 === 1 ? '' : 's'}.`,
+        summary:
+          lastFive.length > 0
+            ? `Last ${lastFive.length} over${lastFive.length === 1 ? '' : 's'}: ${runs5} runs, ${wkts5} wicket${wkts5 === 1 ? '' : 's'}.`
+            : match.resultSummary || `${activeScorecard.battingTeam}: ${activeScorecard.runs}/${activeScorecard.wickets} (${activeScorecard.overs} ov).`,
       },
       topScorer: topBatter,
       keyWickets,
       turningPoint: bestOver
         ? `Over ${bestOver.overNumber} produced ${bestOver.runs} runs${bestOver.wickets > 0 ? ` and ${bestOver.wickets} wicket` : ''}.`
-        : 'Opening phase building steadily.',
+        : match.resultSummary || 'Verified scorecard synced cleanly.',
       highlights: [
         `${activeScorecard.battingTeam} stands at ${activeScorecard.runs}/${activeScorecard.wickets} in ${activeScorecard.overs} overs.`,
         topBatter ? `${topBatter.name} leads with ${topBatter.runs} (${topBatter.balls}b).` : 'Innings underway.',

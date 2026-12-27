@@ -12,6 +12,8 @@ import { askRouter } from './modules/ai/ask.routes.js';
 import { voiceRouter } from './modules/voice/voice.routes.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
 import { syncRouter } from './modules/sync/sync.routes.js';
+import { seriesRouter } from './modules/sync/series.routes.js';
+import { playersRouter } from './modules/players/players.routes.js';
 import { wsHub } from './websocket/wsHub.js';
 import { getPubSub } from './services/pubsub.js';
 
@@ -60,6 +62,8 @@ export function createApp() {
   app.use('/api/voice', voiceRouter);
   app.use('/api/admin', adminRouter);
   app.use('/api/sync', syncRouter);
+  app.use('/api/series', seriesRouter);
+  app.use('/api/players', playersRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'API route not found', code: 'NOT_FOUND' });

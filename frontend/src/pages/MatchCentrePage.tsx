@@ -26,6 +26,7 @@ import { apiRequest } from '@/services/api';
 import { useApp } from '@/contexts/AppContext';
 import { useMatchSocket } from '@/hooks/useMatchSocket';
 import { useVoiceAssistant } from '@/hooks/useVoiceAssistant';
+import { useActiveMatch } from '@/hooks/useActiveMatch';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -62,7 +63,9 @@ function getRoundBallChipClass(ball: BallRecord): string {
 }
 
 export function MatchCentrePage() {
-  const { id = 'demo' } = useParams<{ id: string }>();
+  const { id: routeId } = useParams<{ id?: string }>();
+  const { matchId: resolvedMatchId } = useActiveMatch(routeId);
+  const id = routeId && routeId !== 'demo' ? routeId : resolvedMatchId;
   const {
     silentMode,
     setSilentMode,
@@ -97,7 +100,7 @@ export function MatchCentrePage() {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['match-centre', id],
     queryFn: () => apiRequest<MatchCentrePayload>(`/api/matches/${id}`),
-    refetchInterval: silentMode ? 15000 : 12000,
+    refetchInterval: silentMode ? 15000 : 3000,
   });
 
   const socket = useMatchSocket({
@@ -310,7 +313,16 @@ export function MatchCentrePage() {
         <div className="relative z-10">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-4">
           <div>
-            <p className="text-xs font-medium text-[#B8F55B]">{match.series}</p>
+            {match.seriesId ? (
+              <Link
+                to={`/series/${match.seriesId}`}
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#B8F55B] hover:underline"
+              >
+                {match.series} <ChevronRight className="h-3 w-3" />
+              </Link>
+            ) : (
+              <p className="text-xs font-medium text-[#B8F55B]">{match.series}</p>
+            )}
             <h1 className="font-display text-2xl font-bold sm:text-3xl">{match.title}</h1>
             <p className="text-xs text-[#94A3B8]">{match.venue} • Innings {match.currentInnings}</p>
           </div>
@@ -573,6 +585,16 @@ export function MatchCentrePage() {
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <span className="font-mono font-semibold text-[#B8F55B]">
                             Over {b.over}.{b.ball} • Seq #{b.seq}
+                            {b.speedKmh ? (
+                              <span className="ml-2 rounded bg-[#FFB547]/15 px-1.5 py-0.5 text-[10px] text-[#FFB547]">
+                                {b.speedKmh} km/h
+                              </span>
+                            ) : null}
+                            {b.shotRegion ? (
+                              <span className="ml-1.5 rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-[#7de2ff]">
+                                {b.shotRegion.replace(/_/g, ' ')}
+                              </span>
+                            ) : null}
                           </span>
                           <span className="text-[#94A3B8]">{b.bowler} to {b.batsman}</span>
                         </div>
@@ -700,7 +722,11 @@ export function MatchCentrePage() {
                                 {!b.isOut && <span className="text-[#B8F55B]">*</span>}
                               </div>
                               <div className="text-[11px] text-[#94A3B8]">
-                                {b.isOut ? `${b.dismissalType} (${b.dismissedBy})` : 'not out • click for career bio'}
+                                {b.outDesc
+                                  ? b.outDesc
+                                  : b.isOut
+                                    ? `${b.dismissalType} (${b.dismissedBy})`
+                                    : 'not out • click for career bio'}
                               </div>
                             </TableCell>
                             <TableCell className="text-right font-mono font-bold text-white tabular-nums">{b.runs}</TableCell>

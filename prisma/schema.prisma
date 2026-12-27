@@ -52,6 +52,7 @@ model Match {
   id              String      @id
   title           String
   series          String
+  seriesId        Int?
   format          String      @default("T20")
   category        String      @default("INTERNATIONAL")
   leagueBadge     String      @default("INTL")
@@ -73,9 +74,11 @@ model Match {
   scheduledAt     DateTime
   startedAt       DateTime?
   completedAt     DateTime?
-  simulatorPaused Boolean     @default(false)
-  cycleNumber     Int         @default(1)
-  createdAt       DateTime    @default(now())
+  simulatorPaused   Boolean     @default(false)
+  cycleNumber       Int         @default(1)
+  source            String      @default("seed")
+  externalScorecard Json?
+  createdAt         DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
   innings            Innings[]
@@ -146,6 +149,7 @@ model Ball {
   dismissedPlayer String?
   commentary      String
   shotRegion      String?
+  speedKmh        Float?
   timestamp       DateTime @default(now())
 
   match        Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)

@@ -1,7 +1,7 @@
 import { getPrisma } from '../../database/prisma.js';
 import { askMatchQuestion, REFUSAL_MESSAGE } from '../ai/askMatch.service.js';
 import { generateWithAI, transcribeAudioWithGemini } from '../ai/aiProvider.js';
-import { computeInningsScorecard, computeWhatChanged } from '../matches/cricketEngine.js';
+import { buildScorecardsForMatch, computeWhatChanged, formatOvers, type ExternalInningsScorecard } from '../matches/cricketEngine.js';
 
 export type SupportedVoiceLang = 'en' | 'te' | 'hi' | 'ta' | 'kn' | 'hinglish';
 
@@ -199,37 +199,57 @@ function localizeVerifiedAnswer(
   return englishAnswer;
 }
 
+function matchesTeamWord(lowerText: string, name: string, shortCode: string): boolean {
+  const n = name.trim().toLowerCase();
+  if (n.length >= 3 && lowerText.includes(n)) return true;
+  const s = shortCode.trim().toLowerCase();
+  if (s.length >= 2) {
+    const rx = new RegExp(`\\b${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+    return rx.test(lowerText);
+  }
+  return false;
+}
+
 export async function resolveMatchByMention(transcript: string, fallbackMatchId = 'demo'): Promise<{
   matchId: string;
   ambiguous: boolean;
   message?: string;
 }> {
   const prisma = getPrisma();
-  const matches = await prisma.match.findMany({ orderBy: { scheduledAt: 'asc' } });
+  // Sort newest first so queries like "India vs Sri Lanka" resolve to the LATEST match (e.g. 2nd T20I, not older ODI)
+  const matches = await prisma.match.findMany({ orderBy: { scheduledAt: 'desc' } });
   const lower = transcript.toLowerCase();
 
+  const pickBest = (list: typeof matches) =>
+    list.find((m) => m.status === 'LIVE' || m.status === 'INNINGS_BREAK') ??
+    list.find((m) => m.status === 'COMPLETED') ??
+    list[0];
+
   // Check explicit team pairs first
-  for (const m of matches) {
-    const aHit = lower.includes(m.teamAName.toLowerCase()) || lower.includes(m.teamAShort.toLowerCase());
-    const bHit = lower.includes(m.teamBName.toLowerCase()) || lower.includes(m.teamBShort.toLowerCase());
-    if (aHit && bHit) {
-      return { matchId: m.id, ambiguous: false };
-    }
+  const pairHits = matches.filter(
+    (m) =>
+      matchesTeamWord(lower, m.teamAName, m.teamAShort) &&
+      matchesTeamWord(lower, m.teamBName, m.teamBShort)
+  );
+  if (pairHits.length > 0) {
+    return { matchId: pickBest(pairHits).id, ambiguous: false };
   }
 
   // Check single team mention (e.g. "India")
   const teamHits = matches.filter(
-    (m) => lower.includes(m.teamAName.toLowerCase()) || lower.includes(m.teamBName.toLowerCase())
+    (m) =>
+      matchesTeamWord(lower, m.teamAName, m.teamAShort) ||
+      matchesTeamWord(lower, m.teamBName, m.teamBShort)
   );
-  if (teamHits.length === 1) {
-    return { matchId: teamHits[0].id, ambiguous: false };
-  }
-  const liveMatch = teamHits.find((m) => m.status === 'LIVE');
-  if (liveMatch) {
-    return { matchId: liveMatch.id, ambiguous: false };
+  if (teamHits.length > 0) {
+    return { matchId: pickBest(teamHits).id, ambiguous: false };
   }
 
-  return { matchId: fallbackMatchId, ambiguous: false };
+  const fallback =
+    matches.find((m) => m.id === fallbackMatchId) ??
+    pickBest(matches);
+
+  return { matchId: fallback?.id ?? fallbackMatchId, ambiguous: false };
 }
 
 export async function handleVoiceQuery(params: {
@@ -239,6 +259,7 @@ export async function handleVoiceQuery(params: {
   grandparentMode?: boolean;
 }): Promise<VoiceQueryResult> {
   const transcript = params.transcript.trim();
+  const lower = transcript.toLowerCase();
   const detectedLanguage = detectLanguageFromText(transcript);
   const replyLanguage: SupportedVoiceLang =
     params.preferredLanguage && params.preferredLanguage !== 'auto'
@@ -246,8 +267,261 @@ export async function handleVoiceQuery(params: {
       : detectedLanguage;
   const grandparentMode = Boolean(params.grandparentMode);
 
-  const resolved = await resolveMatchByMention(transcript, params.matchId || 'demo');
   const prisma = getPrisma();
+  const allDbMatches = await prisma.match.findMany({
+    include: { innings: { orderBy: { inningsNumber: 'asc' } } },
+    orderBy: [{ completedAt: 'desc' }, { scheduledAt: 'desc' }],
+  });
+
+  // 1. GLOBAL LIVE MATCHES QUESTION ("how many matches are live", "what is live")
+  if (/how\s+many\s+matches.*live|which\s+match.*live|what.*live\s+now|live\s+matches|ఎన్ని\s*మ్యాచ్.*లైవ్|कितने\s*मैच\s*लाइव/i.test(lower)) {
+    const liveOnes = allDbMatches.filter((m) => m.status === 'LIVE' || m.status === 'INNINGS_BREAK');
+    const answerText =
+      liveOnes.length === 0
+        ? replyLanguage === 'te'
+          ? 'ప్రస్తుతం ఏ మ్యాచ్ లైవ్‌లో లేదు. తర్వాతి మ్యాచ్‌ల షెడ్యూల్ అడగవచ్చు.'
+          : 'There are no matches live right now. You can ask for upcoming fixtures or recent results.'
+        : liveOnes
+            .map((m) => {
+              const lastInn = m.innings[m.innings.length - 1];
+              const score = lastInn ? `${lastInn.battingTeam} ${lastInn.runs}/${lastInn.wickets} (${formatOvers(lastInn.legalBalls)} ov)` : 'starting soon';
+              return `${m.title}: ${score}`;
+            })
+            .join('. ');
+    return {
+      transcript,
+      detectedLanguage,
+      replyLanguage,
+      answerText:
+        liveOnes.length > 0 && replyLanguage === 'en'
+          ? `${liveOnes.length} match${liveOnes.length === 1 ? ' is' : 'es are'} currently live. ${answerText}.`
+          : answerText,
+      grandparentMode,
+      matchId: liveOnes[0]?.id ?? params.matchId,
+      toolUsed: 'live_matches_overview',
+      verifiedData: { liveCount: liveOnes.length },
+      ttsLangCode: TTS_LOCALE_MAP[replyLanguage],
+      provider: 'db_grounded',
+    };
+  }
+
+  // 2. GLOBAL UPCOMING / NEXT MATCH SCHEDULE
+  if (/(upcoming|next\s+match|schedule|when\s+is.*playing|tomorrow.*match|తర్వాతి\s*మ్యాచ్|अगला\s*मैच)/i.test(lower)) {
+    const upcoming = allDbMatches
+      .filter((m) => m.status === 'UPCOMING')
+      .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
+    const teamFiltered = upcoming.filter(
+      (m) =>
+        matchesTeamWord(lower, m.teamAName, m.teamAShort) ||
+        matchesTeamWord(lower, m.teamBName, m.teamBShort)
+    );
+    const list = (teamFiltered.length > 0 ? teamFiltered : upcoming).slice(0, 3);
+    const answerText =
+      list.length === 0
+        ? 'No upcoming scheduled matches were found in the database.'
+        : `Next upcoming match${list.length > 1 ? 'es' : ''}: ${list
+            .map((m) => `${m.title} at ${m.venue} (${m.scheduledAt.toUTCString().slice(0, 22)} GMT)`)
+            .join('; ')}.`;
+    return {
+      transcript,
+      detectedLanguage,
+      replyLanguage,
+      answerText,
+      grandparentMode,
+      matchId: list[0]?.id ?? params.matchId,
+      toolUsed: 'upcoming_schedule',
+      verifiedData: { count: list.length },
+      ttsLangCode: TTS_LOCALE_MAP[replyLanguage],
+      provider: 'db_grounded',
+    };
+  }
+
+  // 3. GLOBAL "WHO WON LAST MATCH" / TEAM RESULT QUERY
+  const isResultQuery = /who\s*won|winner|last\s*match\s*result|match\s*result|result\b|won\s+the\s+match|గెలిచింది|कौन\s*जीता/i.test(lower);
+  if (isResultQuery) {
+    const completed = allDbMatches.filter((m) => m.status === 'COMPLETED' && m.resultSummary);
+    const pairFiltered = completed.filter(
+      (m) =>
+        matchesTeamWord(lower, m.teamAName, m.teamAShort) &&
+        matchesTeamWord(lower, m.teamBName, m.teamBShort)
+    );
+    const singleFiltered = completed.filter(
+      (m) =>
+        matchesTeamWord(lower, m.teamAName, m.teamAShort) ||
+        matchesTeamWord(lower, m.teamBName, m.teamBShort)
+    );
+    const target = pairFiltered[0] ?? singleFiltered[0] ?? completed[0];
+    if (target) {
+      const scoreParts = target.innings
+        .map((i) => `${i.battingTeam} ${i.runs}/${i.wickets} (${formatOvers(i.legalBalls)})`)
+        .join(' vs ');
+      const answerText = `${target.title}: ${target.resultSummary}.${scoreParts ? ` Scores: ${scoreParts}.` : ''}`;
+      return {
+        transcript,
+        detectedLanguage,
+        replyLanguage,
+        answerText,
+        grandparentMode,
+        matchId: target.id,
+        toolUsed: 'match_result',
+        verifiedData: { matchId: target.id, result: target.resultSummary },
+        ttsLangCode: TTS_LOCALE_MAP[replyLanguage],
+        provider: 'db_grounded',
+      };
+    }
+  }
+
+  // 4. GLOBAL RECORDS ("who has highest score", "most sixes", "best bowling") when no specific team is mentioned
+  const mentionsAnyTeam = allDbMatches.some(
+    (m) =>
+      matchesTeamWord(lower, m.teamAName, m.teamAShort) ||
+      matchesTeamWord(lower, m.teamBName, m.teamBShort)
+  );
+  if (
+    !mentionsAnyTeam &&
+    /highest\s*score|top\s*scorer|most\s*runs|most\s*sixes|best\s*bowling|record/i.test(lower)
+  ) {
+    let bestBat: { player: string; runs: number; balls: number; sixes: number; matchTitle: string; format: string } | null = null;
+    let bestBowl: { player: string; wickets: number; runs: number; overs: string; matchTitle: string } | null = null;
+    for (const m of allDbMatches) {
+      const scs = Array.isArray(m.externalScorecard)
+        ? (m.externalScorecard as unknown as ExternalInningsScorecard[])
+        : [];
+      for (const sc of scs) {
+        for (const b of sc.batters ?? []) {
+          if (!bestBat || b.runs > bestBat.runs) {
+            bestBat = { player: b.name, runs: b.runs, balls: b.balls, sixes: b.sixes, matchTitle: m.title, format: m.format };
+          }
+        }
+        for (const bw of sc.bowlers ?? []) {
+          if (!bestBowl || bw.wickets > bestBowl.wickets || (bw.wickets === bestBowl.wickets && bw.runsConceded < bestBowl.runs)) {
+            bestBowl = { player: bw.name, wickets: bw.wickets, runs: bw.runsConceded, overs: bw.overs, matchTitle: m.title };
+          }
+        }
+      }
+    }
+    if (/bowling|wicket/i.test(lower) && bestBowl) {
+      return {
+        transcript,
+        detectedLanguage,
+        replyLanguage,
+        answerText: `Best bowling figure across synced matches is ${bestBowl.player} with ${bestBowl.wickets}/${bestBowl.runs} in ${bestBowl.overs} overs (${bestBowl.matchTitle}).`,
+        grandparentMode,
+        matchId: params.matchId,
+        toolUsed: 'records_best_bowling',
+        verifiedData: { bestBowl },
+        ttsLangCode: TTS_LOCALE_MAP[replyLanguage],
+        provider: 'db_grounded',
+      };
+    }
+    if (bestBat) {
+      return {
+        transcript,
+        detectedLanguage,
+        replyLanguage,
+        answerText: `Highest individual score across all synced matches is ${bestBat.player} with ${bestBat.runs} runs off ${bestBat.balls} balls (${bestBat.sixes} sixes) in ${bestBat.matchTitle} (${bestBat.format}).`,
+        grandparentMode,
+        matchId: params.matchId,
+        toolUsed: 'records_highest_score',
+        verifiedData: { bestBat },
+        ttsLangCode: TTS_LOCALE_MAP[replyLanguage],
+        provider: 'db_grounded',
+      };
+    }
+  }
+
+  // 5. CROSS-MATCH PLAYER SEARCH ("Abhishek Sharma score entha?", "Ishan Kishan runs", etc.)
+  if (allDbMatches.some((m) => Array.isArray(m.externalScorecard))) {
+    let foundName: string | null = null;
+    let totalRuns = 0;
+    let totalBalls = 0;
+    let totalWkts = 0;
+    let matchCount = 0;
+    let latestInfo: {
+      matchId: string;
+      title: string;
+      result: string | null;
+      bat?: { runs: number; balls: number; fours: number; sixes: number; sr: number };
+      bowl?: { wickets: number; runs: number; overs: string; econ: number };
+    } | null = null;
+
+    for (const m of allDbMatches) {
+      const scs = Array.isArray(m.externalScorecard)
+        ? (m.externalScorecard as unknown as ExternalInningsScorecard[])
+        : [];
+      let mBat = null;
+      let mBowl = null;
+      for (const sc of scs) {
+        for (const b of sc.batters ?? []) {
+          const bn = b.name.toLowerCase();
+          if (bn.length >= 5 && lower.includes(bn)) {
+            foundName = b.name;
+            mBat = { runs: b.runs, balls: b.balls, fours: b.fours, sixes: b.sixes, sr: b.strikeRate };
+          }
+        }
+        for (const bw of sc.bowlers ?? []) {
+          const bwn = bw.name.toLowerCase();
+          if (bwn.length >= 5 && lower.includes(bwn)) {
+            foundName = bw.name;
+            mBowl = { wickets: bw.wickets, runs: bw.runsConceded, overs: bw.overs, econ: bw.economy };
+          }
+        }
+      }
+      if (mBat || mBowl) {
+        matchCount += 1;
+        if (mBat) {
+          totalRuns += mBat.runs;
+          totalBalls += mBat.balls;
+        }
+        if (mBowl) {
+          totalWkts += mBowl.wickets;
+        }
+        if (!latestInfo) {
+          latestInfo = { matchId: m.id, title: m.title, result: m.resultSummary, bat: mBat ?? undefined, bowl: mBowl ?? undefined };
+        }
+      }
+    }
+
+    if (foundName && latestInfo) {
+      const parts: string[] = [];
+      if (latestInfo.bat) {
+        parts.push(
+          replyLanguage === 'te'
+            ? `${foundName} ${latestInfo.title} మ్యాచ్‌లో ${latestInfo.bat.runs} పరుగులు (${latestInfo.bat.balls} బంతులు) చేశారు`
+            : `${foundName} scored ${latestInfo.bat.runs} runs off ${latestInfo.bat.balls} balls (${latestInfo.bat.fours} fours, ${latestInfo.bat.sixes} sixes) in ${latestInfo.title}`
+        );
+      }
+      if (latestInfo.bowl) {
+        parts.push(
+          replyLanguage === 'te'
+            ? `బౌలింగ్‌లో ${latestInfo.bowl.wickets} వికెట్లు (${latestInfo.bowl.runs} పరుగులు, ${latestInfo.bowl.overs} ఓవర్లు)`
+            : `and took ${latestInfo.bowl.wickets}/${latestInfo.bowl.runs} in ${latestInfo.bowl.overs} overs`
+        );
+      }
+      const totalSuffix =
+        matchCount > 1
+          ? replyLanguage === 'te'
+            ? `. మొత్తం ${matchCount} మ్యాచ్‌లలో ${totalRuns} పరుగులు, ${totalWkts} వికెట్లు.`
+            : `. Across ${matchCount} synced matches: ${totalRuns} runs (${totalBalls} balls) and ${totalWkts} wicket${totalWkts === 1 ? '' : 's'}.`
+          : '.';
+      const resultSuffix = latestInfo.result ? ` (${latestInfo.result})` : '';
+
+      return {
+        transcript,
+        detectedLanguage,
+        replyLanguage,
+        answerText: `${parts.join(' ')}${totalSuffix}${resultSuffix}`,
+        grandparentMode,
+        matchId: latestInfo.matchId,
+        toolUsed: 'cross_match_player_lookup',
+        verifiedData: { player: foundName, matchCount, totalRuns, totalWkts, latest: latestInfo },
+        ttsLangCode: TTS_LOCALE_MAP[replyLanguage],
+        provider: 'db_grounded',
+      };
+    }
+  }
+
+  const resolved = await resolveMatchByMention(transcript, params.matchId || 'demo');
   const match = await prisma.match.findUnique({ where: { id: resolved.matchId } });
 
   if (!match) {
@@ -257,8 +531,8 @@ export async function handleVoiceQuery(params: {
       replyLanguage,
       answerText:
         replyLanguage === 'te'
-          ? 'మీరు ఏ మ్యాచ్ స్కోర్ తెలుసుకోవాలనుకుంటున్నారు? ప్రస్తుతం ఇండియా vs శ్రీలంక మ్యాచ్ లైవ్‌లో ఉంది.'
-          : 'Which match do you mean? India vs Sri Lanka is currently live.',
+          ? 'మీరు ఏ మ్యాచ్ స్కోర్ తెలుసుకోవాలనుకుంటున్నారు? ప్రస్తుతం ఉన్న మ్యాచ్‌లో జట్టు పేరు చెప్పండి.'
+          : 'Which match do you mean? Please name a team currently playing or recently completed.',
       grandparentMode,
       matchId: params.matchId,
       toolUsed: 'match_lookup',
@@ -299,7 +573,7 @@ export async function handleVoiceQuery(params: {
   });
 
   const activeInn = inningsRows[inningsRows.length - 1];
-  if (!activeInn || balls.length === 0) {
+  if (!activeInn || (balls.length === 0 && activeInn.runs === 0 && activeInn.wickets === 0)) {
     return {
       transcript,
       detectedLanguage,
@@ -314,12 +588,8 @@ export async function handleVoiceQuery(params: {
     };
   }
 
-  const scorecard = computeInningsScorecard(
-    balls.filter((b) => b.innings === activeInn.inningsNumber),
-    activeInn.inningsNumber,
-    activeInn.battingTeam,
-    activeInn.bowlingTeam
-  );
+  const cards = buildScorecardsForMatch(match.externalScorecard, inningsRows, balls);
+  const scorecard = cards[cards.length - 1];
 
   // Ask the grounded DB engine first
   const askRes = await askMatchQuestion(match.id, transcript);

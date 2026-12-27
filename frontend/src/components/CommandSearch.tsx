@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { pickFeaturedMatch } from '@/hooks/useActiveMatch';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Flame, Radio, Search, Sparkles, Trophy, UserCheck } from 'lucide-react';
 import {
@@ -57,11 +58,11 @@ export function CommandSearch() {
   const filteredMatches = liveMatches.filter((m) =>
     q
       ? m.title.toLowerCase().includes(q) ||
-        m.teamAShort.toLowerCase().includes(q) ||
-        m.teamBShort.toLowerCase().includes(q) ||
-        m.teamAName.toLowerCase().includes(q) ||
-        m.teamBName.toLowerCase().includes(q) ||
-        m.series.toLowerCase().includes(q)
+      m.teamAShort.toLowerCase().includes(q) ||
+      m.teamBShort.toLowerCase().includes(q) ||
+      m.teamAName.toLowerCase().includes(q) ||
+      m.teamBName.toLowerCase().includes(q) ||
+      m.series.toLowerCase().includes(q)
       : true
   );
 
@@ -201,9 +202,9 @@ export function CommandSearch() {
           )}
 
           <CommandGroup heading="Quick Destinations">
-            <CommandItem onSelect={() => { setOpen(false); navigate('/match/demo'); }}>
+            <CommandItem onSelect={() => { const f = pickFeaturedMatch(matchesData?.matches ?? []); setOpen(false); navigate(f ? `/match/${f.id}` : '/match'); }}>
               <span className="flex items-center gap-2">
-                <Flame className="h-4 w-4 text-[#FFB547]" /> Live Match Centre — IND vs SL
+                <Flame className="h-4 w-4 text-[#FFB547]" /> Match Centre — {pickFeaturedMatch(matchesData?.matches ?? [])?.title ?? 'Featured Match'}
               </span>
             </CommandItem>
             <CommandItem onSelect={() => { setOpen(false); navigate('/analytics'); }}>

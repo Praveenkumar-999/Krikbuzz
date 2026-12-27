@@ -82,15 +82,21 @@ export function AdminPage() {
     }
   };
 
+  const demoMatch = data?.matches.find((m) => m.id === 'demo') ?? data?.matches[0];
+
   const runSimAction = async (action: 'step' | 'pause' | 'resume' | 'burst', count = 1) => {
+    if (!demoMatch || demoMatch.id !== 'demo') {
+      toast.info('Local ball simulator is disabled while Cricbuzz real-time sync is active.');
+      return;
+    }
     try {
-      await apiRequest('/api/matches/demo/simulate', {
+      await apiRequest(`/api/matches/${demoMatch.id}/simulate`, {
         method: 'POST',
         body: JSON.stringify({ action, count }),
       });
       toast.success(`Simulator action executed: ${action}`);
       await queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
-      await queryClient.invalidateQueries({ queryKey: ['match-centre', 'demo'] });
+      await queryClient.invalidateQueries({ queryKey: ['match-centre', demoMatch.id] });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Admin action failed');
     }
@@ -113,7 +119,7 @@ export function AdminPage() {
     );
   }
 
-  const demoMatch = data?.matches.find((m) => m.id === 'demo');
+  const hasDemoMatch = Boolean(data?.matches.some((m) => m.id === 'demo'));
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 pt-24 pb-28 sm:px-6 sm:pt-28">
@@ -132,20 +138,27 @@ export function AdminPage() {
           <Button size="sm" variant="secondary" onClick={() => void triggerExternalSync()}>
             <RefreshCw className="h-3.5 w-3.5 text-[#7de2ff]" /> Sync Real Cricket Feed
           </Button>
-          <Button size="sm" onClick={() => void runSimAction('step')}>
-            <StepForward className="h-3.5 w-3.5" /> Generate 1 Ball
+          <Button size="sm" variant="secondary" onClick={() => void triggerExternalSync()}>
+            <RefreshCw className="h-3.5 w-3.5 text-[#7de2ff]" /> Sync Real Cricket Feed
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => void runSimAction('burst', 6)}>
-            <Zap className="h-3.5 w-3.5 text-[#B8F55B]" /> Burst 1 Over (6 Balls)
-          </Button>
-          {demoMatch?.simulatorPaused ? (
-            <Button size="sm" variant="amber" onClick={() => void runSimAction('resume')}>
-              <Play className="h-3.5 w-3.5" /> Resume Auto-Sim
-            </Button>
-          ) : (
-            <Button size="sm" variant="outline" onClick={() => void runSimAction('pause')}>
-              <Pause className="h-3.5 w-3.5" /> Pause Auto-Sim
-            </Button>
+          {hasDemoMatch && (
+            <>
+              <Button size="sm" onClick={() => void runSimAction('step')}>
+                <StepForward className="h-3.5 w-3.5" /> Generate 1 Ball
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => void runSimAction('burst', 6)}>
+                <Zap className="h-3.5 w-3.5 text-[#B8F55B]" /> Burst 1 Over (6 Balls)
+              </Button>
+              {demoMatch?.simulatorPaused ? (
+                <Button size="sm" variant="amber" onClick={() => void runSimAction('resume')}>
+                  <Play className="h-3.5 w-3.5" /> Resume Auto-Sim
+                </Button>
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => void runSimAction('pause')}>
+                  <Pause className="h-3.5 w-3.5" /> Pause Auto-Sim
+                </Button>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -173,14 +186,14 @@ export function AdminPage() {
             <Card>
               <CardContent className="pt-5">
                 <div className="flex items-center justify-between text-xs text-[#94A3B8]">
-                  <span>Demo Match State</span>
+                  <span>{hasDemoMatch ? 'Demo Match State' : 'Featured Cricbuzz Match'}</span>
                   <Activity className="h-4 w-4 text-[#FFB547]" />
                 </div>
                 <div className="mt-2 font-mono text-3xl font-bold text-[#F5F7FA]">
                   #{demoMatch?.lastSeq ?? 0}
                 </div>
                 <div className="mt-1 text-xs text-[#94A3B8]">
-                  {demoMatch?.status} • {demoMatch?.simulatorPaused ? 'PAUSED' : 'RUNNING'}
+                  {demoMatch?.title ?? '—'} • {demoMatch?.status ?? 'SYNCED'}
                 </div>
               </CardContent>
             </Card>

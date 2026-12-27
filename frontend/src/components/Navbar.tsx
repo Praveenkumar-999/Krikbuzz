@@ -26,6 +26,7 @@ import { apiRequest } from '@/services/api';
 import { useApp, type EffectTheme } from '@/contexts/AppContext';
 import { Button } from '@/components/ui/button';
 import { CommandSearch } from '@/components/CommandSearch';
+import { KrikbuzzLogo } from '@/components/KrikbuzzLogo';
 import type { MatchCategory, MatchListItem } from '@/types/cricket';
 
 const FX_THEMES: Array<{ id: EffectTheme; label: string; dot: string }> = [
@@ -80,9 +81,9 @@ export function Navbar() {
   };
   const currentTheme = FX_THEMES.find((f) => f.id === effectTheme) ?? FX_THEMES[0];
 
-  // Streamlined Top Navbar: ONLY the 5 primary core links + Matches down-bar
+  // Streamlined Top Navbar: ONLY the primary core links + Matches down-bar
   const coreNavItems = [
-    { to: '/match/demo', label: t('navMatchCentre'), icon: Activity },
+    { to: '/match', label: t('navMatchCentre'), icon: Activity },
     { to: '/predictor', label: t('navPredictor'), icon: Trophy },
     { to: '/stadium', label: t('navStadium'), icon: MessageSquare },
     { to: '/voice', label: t('navVoice'), icon: Mic },
@@ -130,11 +131,14 @@ export function Navbar() {
                 <circle cx="29" cy="6" r="2.2" fill="#e5182f" />
               </motion.svg>
             </div>
-            <div className="hidden sm:flex flex-col leading-none">
-              <span className="font-score text-xl font-extrabold tracking-wider text-[#F5F7FA]">
-                KRIKBUZZ <span className="text-[#B8F55B]">LIVE</span>
-              </span>
-              <span className="text-[9px] text-[#94A3B8]">Every Ball. Every Insight.</span>
+            <div className="flex flex-col leading-none">
+              <div className="flex items-center gap-1.5">
+                <KrikbuzzLogo variant="nav" swingKey={swingKey} silentMode={silentMode} />
+                <span className="hidden sm:inline font-score text-sm font-extrabold text-[#B8F55B]">
+                  LIVE
+                </span>
+              </div>
+              <span className="hidden sm:block text-[9px] text-[#94A3B8]">Every Ball. Every Insight.</span>
             </div>
           </Link>
 
@@ -166,7 +170,7 @@ export function Navbar() {
             </button>
 
             {coreNavItems.map((item) => {
-              const active = pathname === item.to || (item.to === '/match/demo' && pathname.startsWith('/match/'));
+              const active = pathname === item.to || (item.to === '/match' && pathname.startsWith('/match'));
               return (
                 <Link
                   key={item.to}
@@ -297,8 +301,9 @@ export function Navbar() {
                   <div className="flex flex-wrap gap-2">
                     {[
                       { id: 'INTERNATIONAL' as MatchCategory, label: 'International', icon: Globe },
-                      { id: 'LEAGUE' as MatchCategory, label: 'Leagues (IPL)', icon: Trophy },
-                      { id: 'DOMESTIC' as MatchCategory, label: 'Domestic (Ranji)', icon: Sparkles },
+                      { id: 'LEAGUE' as MatchCategory, label: 'Leagues (BBL/IPL)', icon: Trophy },
+                      { id: 'DOMESTIC' as MatchCategory, label: 'Domestic', icon: Sparkles },
+                      { id: 'WOMEN' as MatchCategory, label: 'Women & WPL', icon: Sparkles },
                     ].map((cat) => (
                       <button
                         key={cat.id}
@@ -317,6 +322,12 @@ export function Navbar() {
                     ))}
                   </div>
                   <div className="flex items-center gap-3 text-xs">
+                    <Link to="/matches" className="font-bold text-[#B8F55B] hover:underline">
+                      All Schedules &amp; Series →
+                    </Link>
+                    <Link to="/records" className="font-bold text-[#FFB547] hover:underline">
+                      Records
+                    </Link>
                     <Link to="/intelligence" className="text-[#7de2ff] hover:underline flex items-center gap-1">
                       <Brain className="h-3.5 w-3.5" /> AI Intelligence
                     </Link>
@@ -498,13 +509,13 @@ export function Navbar() {
         className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-white/10 bg-[#030819]/95 px-2 py-2 backdrop-blur-xl lg:hidden"
       >
         {[
-          { to: '/match/demo', label: 'Live', icon: Activity },
+          { to: '/match', label: 'Live', icon: Activity },
           { to: '/ask', label: 'Ask AI', icon: Sparkles },
           { to: '/voice', label: 'Voice', icon: Mic },
           { to: '/predictor', label: 'Predict', icon: Trophy },
           { to: '/stadium', label: 'Stadium', icon: MessageSquare },
         ].map((tab) => {
-          const active = pathname === tab.to || (tab.to === '/match/demo' && pathname.startsWith('/match/'));
+          const active = pathname === tab.to || (tab.to === '/match' && pathname.startsWith('/match'));
           return (
             <Link
               key={tab.to}
